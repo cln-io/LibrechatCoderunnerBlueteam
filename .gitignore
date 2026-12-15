@@ -16,8 +16,7 @@ send-dl.*/
 .env
 *.env
 scratch/
-# drafts and demos: local only
+# drafts: local only
 blog/
-demo/
 # local agent experiments
 blueteam/agent/

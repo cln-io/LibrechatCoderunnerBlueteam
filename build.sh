@@ -38,7 +38,9 @@ if [ "$(git -C "$src" rev-parse -q --verify "$SHA^{commit}" 2>/dev/null)" != "$S
 fi
 
 # ---- clean build tree = upstream + patch + kit
-work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+work=$(mktemp -d)
+# Always remove the work tree and the temporary <tag>-rootfs image, also when a step fails.
+trap 'rm -rf "$work"; "${D[@]}" image rm "$IMG-rootfs" >/dev/null 2>&1 || true' EXIT
 git -C "$src" archive "$SHA" | tar -x -C "$work"
 (cd "$work" && git apply "$kit/blueteam.patch")
 mkdir -p "$work/blueteam"

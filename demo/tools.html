@@ -1,0 +1,81 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Blueteam sandbox tools</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:860px;margin:2em auto;padding:0 1em;color:#222}h1{font-size:1.5em}h2{font-size:1.1em;margin-top:1.6em;border-bottom:1px solid #ddd}ul{padding-left:1.2em}li{margin:.15em 0}b{font-weight:600}small{color:#666}</style></head><body>
+<h1>Blueteam sandbox tools</h1><p><small>Offline sandbox (no network). Upload files to the chat; the agent runs these tools on them. Image blueteam6.</small></p>
+<h2>Network / PCAP</h2><ul>
+<li><b>tshark</b> - read and filter packet captures, export fields and objects</li>
+<li><b>capinfos, editcap, mergecap, text2pcap</b> - capture info, cut, merge, convert</li>
+<li><b>tcpdump</b> - read captures (offline)</li>
+<li><b>Zeek 9 (zeek-pcap)</b> - turn a capture into conn/dns/http/ssl/files logs (JSON)</li>
+<li><b>Suricata (suricata-pcap)</b> - IDS alerts on a capture, ET Open rules</li>
+<li><b>tcpflow</b> - reassemble TCP streams to files</li>
+<li><b>ngrep</b> - grep inside packet payloads</li>
+<li><b>chaosreader</b> - rebuild sessions and files from a capture</li>
+<li><b>nfdump, argus (ra)</b> - NetFlow / Argus flow records</li>
+<li><b>p0f</b> - passive OS fingerprinting</li>
+<li><b>ja4plus</b> - JA4 / JA4S / JA4H / JA4X / JA4SSH / JA4T fingerprints</li>
+<li><b>scapy, dpkt, pyshark, dnslib, impacket</b> - Python packet and protocol parsing</li>
+</ul>
+<h2>Files / binaries</h2><ul>
+<li><b>file, strings, xxd, hexyl, binwalk</b> - identify, strings, hex view, embedded files</li>
+<li><b>YARA, YARA-X (yr)</b> - rule matching, YARA Forge rule set included</li>
+<li><b>capa</b> - what a binary can do, mapped to ATT&amp;CK</li>
+<li><b>FLOSS</b> - obfuscated and stack strings</li>
+<li><b>ClamAV</b> - antivirus scan, signatures included</li>
+<li><b>radare2, capstone</b> - disassembly</li>
+<li><b>pev (readpe, pescan), pefile, lief, pyelftools</b> - PE / ELF structure</li>
+<li><b>upx</b> - unpack UPX</li>
+<li><b>osslsigncode</b> - check Authenticode signatures</li>
+<li><b>speakeasy</b> - emulate Windows code and log API calls (nothing is executed)</li>
+<li><b>Binary Refinery</b> - ~390 chained decoding units (base64, xor, decompress, carve ...)</li>
+<li><b>GoReSym</b> - Go binary metadata</li>
+<li><b>dnfile, dncil</b> - .NET metadata and IL</li>
+<li><b>ssdeep, hashdeep, tlsh</b> - fuzzy hashes and hash sets</li>
+</ul>
+<h2>Documents / mail</h2><ul>
+<li><b>oletools (olevba, oleid, rtfobj, mraptor)</b> - Office macros and embedded objects</li>
+<li><b>msoffcrypto-tool</b> - decrypt protected Office files</li>
+<li><b>pdfid, peepdf, qpdf, mutool</b> - PDF structure, JavaScript, actions</li>
+<li><b>exiftool, exiv2</b> - metadata</li>
+<li><b>extract_msg, mail-parser, ripmime, munpack</b> - Outlook .msg and .eml parsing</li>
+<li><b>readpst</b> - PST / OST mailboxes to mbox / eml</li>
+<li><b>innoextract, msiextract, autoit-ripper</b> - unpack installers and AutoIt scripts</li>
+<li><b>zbarimg</b> - read QR codes</li>
+<li><b>steghide, stegseek, outguess</b> - steganography</li>
+</ul>
+<h2>Windows artefacts / logs</h2><ul>
+<li><b>Hayabusa</b> - fast EVTX triage and timeline (Sigma-based)</li>
+<li><b>Chainsaw</b> - hunt EVTX with Sigma rules</li>
+<li><b>evtx_dump, evtxexport, python-evtx</b> - event logs to JSON</li>
+<li><b>Eric Zimmerman tools</b> - MFTECmd, PECmd, AmcacheParser, AppCompatCacheParser, SrumECmd, SBECmd, JLECmd, LECmd, RECmd, RBCmd, EvtxECmd</li>
+<li><b>RegRipper, regipy, python-registry</b> - registry hives</li>
+<li><b>libyal tools</b> - ESE/SRUM, LNK, VSS, BitLocker and more (info/export)</li>
+<li><b>dissect</b> - query disk images and triage collections directly (E01, raw, VMDK, VHDX, QCOW2)</li>
+</ul>
+<h2>Disk / carving</h2><ul>
+<li><b>The Sleuth Kit</b> - file systems, deleted files, timelines (fls, icat, mactime)</li>
+<li><b>ewftools</b> - E01 images</li>
+<li><b>photorec, testdisk, foremost, scalpel</b> - file carving and recovery</li>
+<li><b>dc3dd, dcfldd</b> - imaging with hashing</li>
+<li><b>qemu-img, vmdk/vhdi/qcow tools</b> - VM disk info and conversion</li>
+<li><b>7z, unar, cabextract, zstd, lz4, xz ...</b> - archives and compression</li>
+<li><b>unifiedlog_iterator</b> - macOS / iOS unified logs</li>
+<li><b>ausearch, aureport</b> - Linux audit logs</li>
+</ul>
+<h2>Memory</h2><ul>
+<li><b>Volatility 3</b> - memory image analysis</li>
+</ul>
+<h2>Detection / intel</h2><ul>
+<li><b>Sigma CLI, pySigma</b> - convert Sigma rules (Splunk, Elastic, SQL)</li>
+<li><b>Trivy</b> - offline vulnerability and secret scan of files and images</li>
+<li><b>Reference data</b> - CISA KEV, EPSS, MITRE ATT&amp;CK, LOLBAS, LOLDrivers, HijackLibs, LOLRMM, GTFOBins, Tor exit nodes, AWS/GCP ranges, DB-IP geo/ASN</li>
+<li><b>stix2, pymisp, mitreattack-python</b> - threat intel formats</li>
+<li><b>iocextract, ioc-finder, tldextract, dnspython</b> - pull and normalise indicators</li>
+</ul>
+<h2>Data / reporting</h2><ul>
+<li><b>DuckDB</b> - SQL on CSV, JSON, Parquet logs</li>
+<li><b>pandas, polars, sqlite3</b> - data analysis</li>
+<li><b>jq, yq, mlr, xmlstarlet, ripgrep</b> - JSON, YAML, CSV, XML, search</li>
+<li><b>graphviz, networkx, matplotlib</b> - graphs and charts</li>
+<li><b>pandoc, python-docx, openpyxl</b> - Word, Excel and HTML reports</li>
+<li><b>openssl, gpg, John the Ripper</b> - crypto and offline password audit</li>
+</ul></body></html>

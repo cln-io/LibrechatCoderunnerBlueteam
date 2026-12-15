@@ -185,6 +185,14 @@ used the old one.
 - ClamAV needs about 1 GB RAM to load its signatures.
 - linux/amd64 only.
 
+## Demos
+
+`demo/` has five small, synthetic cases to try the sandbox with: a network intrusion PCAP, an obfuscated
+(inert) script to deobfuscate, a USB disk image with deleted files, web server logs from a compromise, and a
+vulnerability scan plus EDR alert to prioritise. Each folder has the input files, a one-line `prompt.txt`, a
+`README.md` answer key and the generator in `src/`. All data is made up (documentation IP ranges, `.test`/`.example`
+domains); there is no malware in them.
+
 ## Adding a tool
 
 - Debian package: add it to `blueteam/apt-packages.txt` (check it exists on trixie amd64).

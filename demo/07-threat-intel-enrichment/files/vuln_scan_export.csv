@@ -1,0 +1,41 @@
+finding_id,hostname,ip,os,asset_role,cve,cvss_v3,severity,title,first_seen,scanner
+F-0001,fw-edge01.corp.example,10.20.0.1,PAN-OS 10.2,internet edge firewall / GlobalProtect,CVE-2024-3400,10.0,Critical,PAN-OS GlobalProtect command injection,2026-11-28,DemoScan 4.2
+F-0002,rtr-core01.corp.example,10.20.0.2,Cisco IOS XE 17.6,"core router, web UI enabled",CVE-2023-20198,10.0,Critical,Cisco IOS XE Web UI privilege escalation,2026-11-28,DemoScan 4.2
+F-0003,dc01.corp.example,10.20.1.10,Windows Server 2019,domain controller,CVE-2020-1472,10.0,Critical,Netlogon elevation of privilege,2026-11-28,DemoScan 4.2
+F-0004,app-java01.corp.example,10.20.10.30,Ubuntu 20.04,Java web app,CVE-2021-44228,10.0,Critical,Apache Log4j2 JNDI remote code execution,2026-11-28,DemoScan 4.2
+F-0005,dc01.corp.example,10.20.1.10,Windows Server 2019,domain controller,CVE-2024-38077,9.8,Critical,Windows Remote Desktop Licensing RCE,2026-11-28,DemoScan 4.2
+F-0006,print-srv01.corp.example,10.20.1.30,Windows Server 2019,PaperCut print server,CVE-2023-27350,9.8,Critical,PaperCut MF/NG improper access control,2026-11-28,DemoScan 4.2
+F-0007,mft-srv01.corp.example,10.20.10.15,Windows Server 2016,"MOVEit Transfer, DMZ",CVE-2023-34362,9.8,Critical,MOVEit Transfer SQL injection,2026-11-28,DemoScan 4.2
+F-0008,app-java01.corp.example,10.20.10.30,Ubuntu 20.04,Java web app,CVE-2022-42889,9.8,Critical,Apache Commons Text interpolation RCE,2026-11-28,DemoScan 4.2
+F-0009,app-java01.corp.example,10.20.10.30,Ubuntu 20.04,Java web app,CVE-2024-24790,9.8,Critical,Go net/netip IPv4-mapped address handling,2026-11-28,DemoScan 4.2
+F-0010,app-java01.corp.example,10.20.10.30,Ubuntu 20.04,Java web app,CVE-2022-32221,9.8,Critical,curl POST following PUT confusion,2026-11-28,DemoScan 4.2
+F-0011,web-ext01.corp.example,10.20.10.40,Windows Server 2019,"Apache + PHP-CGI, DMZ",CVE-2024-4577,9.8,Critical,PHP-CGI argument injection,2026-11-28,DemoScan 4.2
+F-0012,web-ext01.corp.example,10.20.10.40,Windows Server 2019,"Apache + PHP-CGI, DMZ",CVE-2023-25690,9.8,Critical,Apache httpd mod_proxy request smuggling,2026-11-28,DemoScan 4.2
+F-0013,build-lnx01.corp.example,10.20.20.11,Debian 11,internal build server,CVE-2024-45491,9.8,Critical,libexpat dtdCopy integer overflow,2026-11-28,DemoScan 4.2
+F-0014,build-lnx01.corp.example,10.20.20.11,Debian 11,internal build server,CVE-2024-45492,9.8,Critical,libexpat nextScaffoldPart integer overflow,2026-11-28,DemoScan 4.2
+F-0015,build-lnx01.corp.example,10.20.20.11,Debian 11,internal build server,CVE-2023-45853,9.8,Critical,zlib minizip zipOpenNewFileInZip4_64 overflow,2026-11-28,DemoScan 4.2
+F-0016,build-lnx01.corp.example,10.20.20.11,Debian 11,internal build server,CVE-2022-37434,9.8,Critical,zlib inflateGetHeader heap overflow,2026-11-28,DemoScan 4.2
+F-0017,build-lnx01.corp.example,10.20.20.11,Debian 11,internal build server,CVE-2023-24538,9.8,Critical,Go html/template backtick handling,2026-11-28,DemoScan 4.2
+F-0018,build-lnx01.corp.example,10.20.20.11,Debian 11,internal build server,CVE-2022-22822,9.8,Critical,libexpat addBinding integer overflow,2026-11-28,DemoScan 4.2
+F-0019,build-lnx01.corp.example,10.20.20.11,Debian 11,internal build server,CVE-2023-38545,9.8,Critical,curl SOCKS5 heap buffer overflow,2026-11-28,DemoScan 4.2
+F-0020,db-pg01.corp.example,10.20.20.25,Debian 11,PostgreSQL server,CVE-2022-48174,9.8,Critical,BusyBox ash stack overflow,2026-11-28,DemoScan 4.2
+F-0021,wks-fin-042.corp.example,10.20.30.42,Windows 10 22H2,finance workstation,CVE-2023-21716,9.8,Critical,Microsoft Word RTF remote code execution,2026-11-28,DemoScan 4.2
+F-0022,vpn-gw01.corp.example,10.20.0.10,Ivanti Connect Secure 22.6,"remote-access VPN, internet facing",CVE-2024-21887,9.1,Critical,Ivanti Connect Secure command injection,2026-11-28,DemoScan 4.2
+F-0023,dc01.corp.example,10.20.1.10,Windows Server 2019,domain controller,CVE-2021-34527,8.8,High,Windows Print Spooler remote code execution,2026-11-28,DemoScan 4.2
+F-0024,vpn-gw01.corp.example,10.20.0.10,Ivanti Connect Secure 22.6,"remote-access VPN, internet facing",CVE-2023-46805,8.2,High,Ivanti Connect Secure authentication bypass,2026-11-28,DemoScan 4.2
+F-0025,db-pg01.corp.example,10.20.20.25,Debian 11,PostgreSQL server,CVE-2024-6387,8.1,High,OpenSSH sshd signal handler race (regreSSHion),2026-11-28,DemoScan 4.2
+F-0026,db-pg01.corp.example,10.20.20.25,Debian 11,PostgreSQL server,CVE-2023-31484,8.1,High,Perl CPAN.pm TLS certificate not verified,2026-11-28,DemoScan 4.2
+F-0027,app-java01.corp.example,10.20.10.30,Ubuntu 20.04,Java web app,CVE-2023-4911,7.8,High,glibc ld.so GLIBC_TUNABLES buffer overflow,2026-11-28,DemoScan 4.2
+F-0028,web-ext01.corp.example,10.20.10.40,Windows Server 2019,"Apache + PHP-CGI, DMZ",CVE-2022-41741,7.8,High,nginx mp4 module memory corruption,2026-11-28,DemoScan 4.2
+F-0029,build-lnx01.corp.example,10.20.20.11,Debian 11,internal build server,CVE-2024-1086,7.8,High,Linux kernel nf_tables use-after-free,2026-11-28,DemoScan 4.2
+F-0030,wks-fin-042.corp.example,10.20.30.42,Windows 10 22H2,finance workstation,CVE-2017-11882,7.8,High,Microsoft Office Equation Editor memory corruption,2026-11-28,DemoScan 4.2
+F-0031,wks-fin-042.corp.example,10.20.30.42,Windows 10 22H2,finance workstation,CVE-2021-40444,7.8,High,MSHTML remote code execution,2026-11-28,DemoScan 4.2
+F-0032,wks-fin-042.corp.example,10.20.30.42,Windows 10 22H2,finance workstation,CVE-2022-30190,7.8,High,MSDT 'Follina' remote code execution,2026-11-28,DemoScan 4.2
+F-0033,nsg-adc01.corp.example,10.20.0.20,NetScaler ADC 13.1,"load balancer / gateway, internet facing",CVE-2023-4966,7.5,High,NetScaler ADC/Gateway information disclosure (session token leak),2026-11-28,DemoScan 4.2
+F-0034,nsg-adc01.corp.example,10.20.0.20,NetScaler ADC 13.1,"load balancer / gateway, internet facing",CVE-2016-2183,7.5,High,TLS 64-bit block cipher (SWEET32),2026-11-28,DemoScan 4.2
+F-0035,print-srv01.corp.example,10.20.1.30,Windows Server 2019,PaperCut print server,CVE-2023-52425,7.5,High,libexpat DoS with large tokens,2026-11-28,DemoScan 4.2
+F-0036,rtr-core01.corp.example,10.20.0.2,Cisco IOS XE 17.6,"core router, web UI enabled",CVE-2023-20273,7.2,High,Cisco IOS XE Web UI command injection,2026-11-28,DemoScan 4.2
+F-0037,db-pg01.corp.example,10.20.20.25,Debian 11,PostgreSQL server,CVE-2023-48795,5.9,Medium,SSH Terrapin prefix truncation,2026-11-28,DemoScan 4.2
+F-0038,db-pg01.corp.example,10.20.20.25,Debian 11,PostgreSQL server,CVE-2024-2511,5.9,Medium,OpenSSL TLSv1.3 session memory growth,2026-11-28,DemoScan 4.2
+F-0039,print-srv01.corp.example,10.20.1.30,Windows Server 2019,PaperCut print server,CVE-2024-0727,5.5,Medium,OpenSSL PKCS12 NULL dereference,2026-11-28,DemoScan 4.2
+F-0040,db-pg01.corp.example,10.20.20.25,Debian 11,PostgreSQL server,CVE-2023-5678,5.3,Medium,OpenSSL DH excessive time,2026-11-28,DemoScan 4.2

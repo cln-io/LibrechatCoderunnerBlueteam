@@ -1,0 +1,247 @@
+
+===== img_stat / fsstat =====
+IMAGE FILE INFORMATION
+--------------------------------------------
+Image Type: raw
+
+Size in bytes: 25165824
+File System Type: NTFS
+Volume Serial Number: 67F0734837F918AD
+Volume Name: ALEX_USB
+
+===== fls -r -p (all) =====
+r/r 4-128-1:	$AttrDef
+r/r 8-128-2:	$BadClus
+r/r 8-128-1:	$BadClus:$Bad
+r/r 6-128-1:	$Bitmap
+r/r 7-128-1:	$Boot
+d/d 11-144-2:	$Extend
+r/r 25-144-2:	$Extend/$ObjId:$O
+r/r 24-144-3:	$Extend/$Quota:$O
+r/r 24-144-2:	$Extend/$Quota:$Q
+r/r 26-144-2:	$Extend/$Reparse:$R
+r/r 2-128-1:	$LogFile
+r/r 0-128-1:	$MFT
+r/r 1-128-1:	$MFTMirr
+r/r 9-128-2:	$Secure:$SDS
+r/r 9-144-3:	$Secure:$SDH
+r/r 9-144-4:	$Secure:$SII
+r/r 10-128-1:	$UpCase
+r/r 10-128-2:	$UpCase:$Info
+r/r 3-128-3:	$Volume
+d/d 78-144-2:	drivers
+r/r 77-128-2:	drivers/usbcore.dll
+d/d 68-144-2:	Photos
+r/r 69-128-2:	Photos/IMG_0412.png
+r/r 70-128-2:	Photos/IMG_0413.png
+r/r 71-128-2:	Photos/IMG_0414.png
+d/d 64-144-2:	Projects
+r/r 73-128-2:	Projects/heron_budget_v2.csv
+r/r 66-128-2:	Projects/heron_milestones.csv
+r/r 65-128-2:	Projects/heron_status_report.txt
+r/r 67-128-2:	Projects/meeting_notes_2026-11-16.txt
+r/r 72-128-2:	readme.txt
+r/r 72-128-4:	readme.txt:hidden
+d/d 74-144-2:	Transfer
+-/r * 75-128-2:	Transfer/customer_list_FULL.csv
+-/r * 76-128-2:	Transfer/export.zip
+-/r * 79-128-2:	Transfer/notes.txt
+V/V 80:	$OrphanFiles
+-/r * 16:	$OrphanFiles/OrphanFile-16
+-/r * 17:	$OrphanFiles/OrphanFile-17
+-/r * 18:	$OrphanFiles/OrphanFile-18
+-/r * 19:	$OrphanFiles/OrphanFile-19
+-/r * 20:	$OrphanFiles/OrphanFile-20
+-/r * 21:	$OrphanFiles/OrphanFile-21
+-/r * 22:	$OrphanFiles/OrphanFile-22
+-/r * 23:	$OrphanFiles/OrphanFile-23
+
+===== fls -r -d -p (deleted only) =====
+-/r * 75-128-2:	Transfer/customer_list_FULL.csv
+-/r * 76-128-2:	Transfer/export.zip
+-/r * 79-128-2:	Transfer/notes.txt
+-/r * 16:	$OrphanFiles/OrphanFile-16
+-/r * 17:	$OrphanFiles/OrphanFile-17
+-/r * 18:	$OrphanFiles/OrphanFile-18
+-/r * 19:	$OrphanFiles/OrphanFile-19
+-/r * 20:	$OrphanFiles/OrphanFile-20
+-/r * 21:	$OrphanFiles/OrphanFile-21
+-/r * 22:	$OrphanFiles/OrphanFile-22
+-/r * 23:	$OrphanFiles/OrphanFile-23
+
+===== icat customer_list_FULL.csv (inode 75) =====
+Not Allocated File
+Created:	2026-11-17 21:41:14.999939700 (UTC)
+File Modified:	2026-11-17 17:52:00.000000000 (UTC)
+MFT Modified:	2026-11-17 21:41:15.999967000 (UTC)
+Accessed:	2026-11-17 21:41:14.999939700 (UTC)
+Name: customer_list_FULL.csv
+Allocated Size: 20480   	Actual Size: 0
+Created:	2026-11-17 21:41:14.999939700 (UTC)
+File Modified:	2026-11-17 21:41:14.999939700 (UTC)
+MFT Modified:	2026-11-17 21:41:14.999939700 (UTC)
+Accessed:	2026-11-17 21:41:14.999939700 (UTC)
+Type: $STANDARD_INFORMATION (16-0)   Name: N/A   Resident   size: 48
+Type: $FILE_NAME (48-3)   Name: N/A   Resident   size: 110
+Type: $SECURITY_DESCRIPTOR (80-1)   Name: N/A   Resident   size: 80
+Type: $DATA (128-2)   Name: N/A   Non-Resident   size: 16925  init_size: 16925
+-rw-r--r-- 1 root root 16925 Dec 14 12:46 /tmp/out/customer_list_FULL.csv
+/tmp/out/customer_list_FULL.csv: CSV ASCII text
+f7090010839e0bab31dd4c1275a70f96e385f72cecb0a4bb0d5b5b68e173559e  /tmp/out/customer_list_FULL.csv
+
+===== icat export.zip (inode 76) =====
+Not Allocated File
+Created:	2026-11-17 21:43:49.999948200 (UTC)
+File Modified:	2026-11-17 21:43:50.000147200 (UTC)
+MFT Modified:	2026-11-17 21:43:50.000147200 (UTC)
+Accessed:	2026-11-17 21:43:49.999948200 (UTC)
+Name: export.zip
+Allocated Size: 4096   	Actual Size: 0
+Created:	2026-11-17 21:43:49.999948200 (UTC)
+File Modified:	2026-11-17 21:43:49.999948200 (UTC)
+MFT Modified:	2026-11-17 21:43:49.999948200 (UTC)
+Accessed:	2026-11-17 21:43:49.999948200 (UTC)
+Type: $STANDARD_INFORMATION (16-0)   Name: N/A   Resident   size: 48
+Type: $FILE_NAME (48-3)   Name: N/A   Resident   size: 86
+Type: $SECURITY_DESCRIPTOR (80-1)   Name: N/A   Resident   size: 80
+Type: $DATA (128-2)   Name: N/A   Non-Resident   size: 3465  init_size: 3465
+-rw-r--r-- 1 root root 3465 Dec 14 12:47 /tmp/out/export.zip
+/tmp/out/export.zip: Zip archive data, made by v2.0 UNIX, extract using at least v2.0, last modified Nov 17 2026 17:52:00, uncompressed size 16925, method=deflate
+bf40719104ddec30037a4d8281358586e32077373716dd63a6df4877363ddf97  /tmp/out/export.zip
+
+===== icat notes.txt (inode 79) =====
+Not Allocated File
+Created:	2026-11-17 21:52:29.999955900 (UTC)
+File Modified:	2026-11-18 07:49:18.000637000 (UTC)
+MFT Modified:	2026-11-18 07:49:18.000637000 (UTC)
+Accessed:	2026-11-17 21:52:29.999955900 (UTC)
+Name: notes.txt
+Allocated Size: 232   	Actual Size: 0
+Created:	2026-11-17 21:52:29.999955900 (UTC)
+File Modified:	2026-11-17 21:52:29.999955900 (UTC)
+MFT Modified:	2026-11-17 21:52:29.999955900 (UTC)
+Accessed:	2026-11-17 21:52:29.999955900 (UTC)
+Type: $STANDARD_INFORMATION (16-0)   Name: N/A   Resident   size: 48
+Type: $FILE_NAME (48-3)   Name: N/A   Resident   size: 84
+Type: $SECURITY_DESCRIPTOR (80-1)   Name: N/A   Resident   size: 80
+Type: $DATA (128-2)   Name: N/A   Resident   size: 228
+-rw-r--r-- 1 root root 228 Dec 14 12:47 /tmp/out/notes.txt
+/tmp/out/notes.txt: ASCII text
+9141c906c410fee82b5e8297c017c5b1ab854ceea2e0e75f082a81ec24c4838c  /tmp/out/notes.txt
+
+===== recovered notes.txt =====
+todo stick
+- copy customer list + export to stick   OK
+- send to private mail before Friday -> alex.demo.private@mailbox.test
+- delete everything on the stick after sending
+- backup link: see readme
+sent 07:48, wiping stick now
+
+===== recovered customer csv =====
+customer_id,first_name,last_name,email,phone,country,contract_value_eur,account_manager
+C00001,Alice,Example,alice.example001@example.org,+00 000 0001,XX,444000,Alex Demo
+C00002,Bob,Example,bob.example002@example.net,+00 000 0002,XX,79000,Alex Demo
+rows (excl header): 200
+
+===== recovered export.zip =====
+Archive:  /tmp/out/export.zip
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+    16925  2026-11-17 17:52   customer_list_FULL.csv
+      337  2026-11-17 17:55   contracts_summary_2027.txt
+---------                     -------
+    17262                     2 files
+CONTRACT SUMMARY - HERON customers - INTERNAL ONLY
+Top 5 renewals 2027 (values in EUR)
+C00017 Olivia Example     495000  renewal 2027-01
+C00042 Bob Testperson     471000  renewal 2027-02
+C00088 Heidi Dummy        460000  renewal 2027-02
+C00123 Carol Example      455000  renewal 2027-03
+C00190 Judy Dummy         447000  renewal 2027-03
+
+===== tsk_recover (deleted only, default) =====
+Files Recovered: 3
+/tmp/out/rec/Transfer/customer_list_FULL.csv
+/tmp/out/rec/Transfer/export.zip
+/tmp/out/rec/Transfer/notes.txt
+
+===== ADS: readme.txt =====
+Attributes: 
+Type: $STANDARD_INFORMATION (16-0)   Name: N/A   Resident   size: 48
+Type: $FILE_NAME (48-3)   Name: N/A   Resident   size: 86
+Type: $SECURITY_DESCRIPTOR (80-1)   Name: N/A   Resident   size: 80
+Type: $DATA (128-2)   Name: N/A   Resident   size: 110
+Type: $DATA (128-4)   Name: hidden   Resident   size: 87
+-- stream hidden --
+backup upload (if mail bounces): https://share.quickdrop.test/u/7Hk2pQ/heron-customers
+-- default stream --
+This USB stick belongs to Alex Demo (HERON project).
+If found, please return to the service desk, room X-000.
+
+===== magic check (file) on all allocated files =====
+./Photos/IMG_0412.png                         PNG image data, 64 x 48, 8-bit/color RGB, non-interlaced
+./Photos/IMG_0413.png                         PNG image data, 64 x 48, 8-bit/color RGB, non-interlaced
+./Photos/IMG_0414.png                         PNG image data, 64 x 48, 8-bit/color RGB, non-interlaced
+./Projects/heron_budget_v2.csv                CSV ASCII text
+./Projects/heron_milestones.csv               CSV ASCII text
+./Projects/heron_status_report.txt            ASCII text
+./Projects/meeting_notes_2026-11-16.txt       ASCII text
+./drivers/usbcore.dll                         PDF document, version 1.4, 1 page(s)
+./readme.txt                                  ASCII text
+-- drivers/usbcore.dll strings --
+/Title (Board pay review 2026 - CONFIDENTIAL)
+
+===== mactime timeline (UTC) =====
+Mon Nov 16 2026 08:12:03,56,.a.b,"/Projects"
+Mon Nov 16 2026 08:12:03,82,macb,"/Projects ($FILE_NAME)"
+Mon Nov 16 2026 08:14:30,388,.a.b,"/Projects/heron_status_report.txt"
+Mon Nov 16 2026 08:14:30,112,macb,"/Projects/heron_status_report.txt ($FILE_NAME)"
+Mon Nov 16 2026 08:14:31,388,m.c.,"/Projects/heron_status_report.txt"
+Mon Nov 16 2026 08:20:11,234,.a.b,"/Projects/heron_milestones.csv"
+Mon Nov 16 2026 08:20:11,106,macb,"/Projects/heron_milestones.csv ($FILE_NAME)"
+Mon Nov 16 2026 08:20:12,234,m.c.,"/Projects/heron_milestones.csv"
+Mon Nov 16 2026 08:31:46,224,.a.b,"/Projects/meeting_notes_2026-11-16.txt"
+Mon Nov 16 2026 08:31:46,122,macb,"/Projects/meeting_notes_2026-11-16.txt ($FILE_NAME)"
+Mon Nov 16 2026 08:31:47,224,m.c.,"/Projects/meeting_notes_2026-11-16.txt"
+Mon Nov 16 2026 13:02:09,384,.a.b,"/Photos"
+Mon Nov 16 2026 13:02:09,78,macb,"/Photos ($FILE_NAME)"
+Mon Nov 16 2026 13:03:21,6341,.a.b,"/Photos/IMG_0412.png"
+Mon Nov 16 2026 13:03:21,90,macb,"/Photos/IMG_0412.png ($FILE_NAME)"
+Mon Nov 16 2026 13:03:22,6341,m.c.,"/Photos/IMG_0412.png"
+Mon Nov 16 2026 13:04:04,999,.a.b,"/Photos/IMG_0413.png"
+Mon Nov 16 2026 13:04:04,90,macb,"/Photos/IMG_0413.png ($FILE_NAME)"
+Mon Nov 16 2026 13:04:05,999,m.c.,"/Photos/IMG_0413.png"
+Mon Nov 16 2026 13:05:39,168,.a.b,"/Photos/IMG_0414.png"
+Mon Nov 16 2026 13:05:39,90,macb,"/Photos/IMG_0414.png ($FILE_NAME)"
+Mon Nov 16 2026 13:05:40,384,m.c.,"/Photos"
+Mon Nov 16 2026 13:05:40,168,m.c.,"/Photos/IMG_0414.png"
+Mon Nov 16 2026 15:47:08,110,.a.b,"/readme.txt"
+Mon Nov 16 2026 15:47:08,87,.a.b,"/readme.txt:hidden"
+Mon Nov 16 2026 15:47:08,86,macb,"/readme.txt ($FILE_NAME)"
+Tue Nov 17 2026 10:15:32,109,.a.b,"/Projects/heron_budget_v2.csv"
+Tue Nov 17 2026 10:15:32,104,macb,"/Projects/heron_budget_v2.csv ($FILE_NAME)"
+Tue Nov 17 2026 10:15:33,56,m.c.,"/Projects"
+Tue Nov 17 2026 10:15:33,109,m.c.,"/Projects/heron_budget_v2.csv"
+Tue Nov 17 2026 17:52:00,16925,m...,"/Transfer/customer_list_FULL.csv (deleted)"
+Tue Nov 17 2026 21:38:01,48,.a.b,"/Transfer"
+Tue Nov 17 2026 21:38:01,82,macb,"/Transfer ($FILE_NAME)"
+Tue Nov 17 2026 21:41:14,16925,.a.b,"/Transfer/customer_list_FULL.csv (deleted)"
+Tue Nov 17 2026 21:41:14,110,macb,"/Transfer/customer_list_FULL.csv ($FILE_NAME) (deleted)"
+Tue Nov 17 2026 21:41:15,16925,..c.,"/Transfer/customer_list_FULL.csv (deleted)"
+Tue Nov 17 2026 21:43:49,3465,.a.b,"/Transfer/export.zip (deleted)"
+Tue Nov 17 2026 21:43:49,86,macb,"/Transfer/export.zip ($FILE_NAME) (deleted)"
+Tue Nov 17 2026 21:43:50,3465,m.c.,"/Transfer/export.zip (deleted)"
+Tue Nov 17 2026 21:46:19,1025,.a.b,"/drivers/usbcore.dll"
+Tue Nov 17 2026 21:46:19,88,.a.b,"/drivers/usbcore.dll ($FILE_NAME)"
+Tue Nov 17 2026 21:46:20,1025,m...,"/drivers/usbcore.dll"
+Tue Nov 17 2026 21:46:20,88,m.c.,"/drivers/usbcore.dll ($FILE_NAME)"
+Tue Nov 17 2026 21:47:04,152,.a.b,"/drivers"
+Tue Nov 17 2026 21:47:04,80,macb,"/drivers ($FILE_NAME)"
+Tue Nov 17 2026 21:48:12,1025,..c.,"/drivers/usbcore.dll"
+Tue Nov 17 2026 21:48:12,152,m.c.,"/drivers"
+Tue Nov 17 2026 21:52:29,228,.a.b,"/Transfer/notes.txt (deleted)"
+Tue Nov 17 2026 21:52:29,84,macb,"/Transfer/notes.txt ($FILE_NAME) (deleted)"
+Tue Nov 17 2026 21:55:40,110,m.c.,"/readme.txt"
+Tue Nov 17 2026 21:55:40,87,m.c.,"/readme.txt:hidden"
+Wed Nov 18 2026 07:49:18,228,m.c.,"/Transfer/notes.txt (deleted)"
+Wed Nov 18 2026 07:56:14,48,m.c.,"/Transfer"
