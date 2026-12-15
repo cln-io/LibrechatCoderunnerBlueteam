@@ -1,0 +1,241 @@
+# Example Docker Swarm stack for the code interpreter with the blue-team sandbox image.
+# It is a working layout with every override the toolset needed; values marked CHANGE_ME are yours to set.
+#
+#   docker stack deploy -c docker-stack.example.yml librechat_coderunner
+#
+# - All services except the sandbox run the upstream images at c7bf37d (mirror them to your registry).
+# - The sandbox needs /dev/kvm, which a swarm service cannot get, so a small `sandbox` launcher service
+#   starts the real runner with `docker run --device /dev/kvm` and follows it (see the comment there).
+# - The limits are the ones from the README's Deploy table. Several are enforced by more than one service:
+#   set them everywhere they appear here, or the lowest copy wins.
+# - Secrets: generate your own (CHANGE_ME). The execution-manifest key pair, the JWT setup and the bridge/egress
+#   secrets are upstream features; see upstream's docker-compose and docs for how to create them.
+
+version: "3.8"
+
+x-redis: &redis
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD: CHANGE_ME
+x-internal-token: &internal-token
+  CODEAPI_INTERNAL_SERVICE_TOKEN: CHANGE_ME
+x-bridge: &bridge
+  CODEAPI_BRIDGE_TOKEN: CHANGE_ME
+  CODEAPI_BRIDGE_AUTH_MODE: paired
+  CODEAPI_BRIDGE_DYNAMIC_WORKERS: "true"
+
+services:
+  api:
+    image: registry.example.internal/librechat-ai/code-interpreter-api:sha-c7bf37d6977dffcccc687e29c0b1514036c24e63
+    networks:
+      default:
+      code-backend:
+        aliases: [codeapi]                                            # LibreChat -> http://codeapi:3112/v1
+    environment:
+      <<: [*redis, *internal-token, *bridge]
+      LOCAL_MODE: "false"
+      CODEAPI_HARDENED_SANDBOX_MODE: "true"
+      # LibreChat signs a short-lived per-user JWT (EdDSA); this is the matching public key (JWKS).
+      CODEAPI_AUTH_PROVIDER: librechat-jwt
+      CODEAPI_JWT_ISSUER: librechat
+      CODEAPI_JWT_AUDIENCE: codeapi
+      CODEAPI_JWT_ALLOWED_ALGS: EdDSA
+      CODEAPI_JWT_SINGLE_TENANT_ID: legacy
+      CODEAPI_JWT_JWKS_JSON: 'CHANGE_ME'
+      CODEAPI_HTTP_JSON_LIMIT: 50mb
+      UPLOAD_MAX_REQUESTS: "1000"                                     # uploads per user per 5 min (default 30): EVTX folders
+      DOWNLOAD_MAX_REQUESTS: "1000"                                   # downloads per user per min (default 60)
+      MAX_FILE_SIZE: "2147483648"                                     # 2 GiB uploads (default 25 MB -> HTTP 413)
+      SANDBOX_RUN_MEMORY_LIMIT: "8589934592"                          # per-run memory cap sent with each job; overrides the sandbox's own
+      EXECUTION_MANIFEST_MAX_UPLOAD_BYTES: "2147483648"
+      EXECUTION_MANIFEST_MAX_OUTPUT_FILES: "2000"                     # files kept between calls (default 50)
+      EXECUTION_MANIFEST_MAX_REQUESTS: "30000"                        # reads + metadata + uploads per call (default 1000)
+      JOB_TIMEOUT: "1800000"                                          # 30 min queue + copy-in + run + upload (default 300000 = run timeout)
+      SESSION_CACHE_TTL: "604800"                                     # uploaded files usable as inputs 7 d (= object store expiry) (default 24 h)
+      EGRESS_GATEWAY_MAX_FILE_BYTES: "2147483648"
+      SERVICE_PORT: "3112"
+      SANDBOX_ENDPOINT: http://sandbox-runner:2000/api/v2
+      EGRESS_GATEWAY_URL: http://egress_gateway:3190
+      FILE_SERVER_URL: http://file_server:3000
+      TOOL_CALL_SERVER_URL: http://tool_call_server:3033
+
+  service-worker:
+    image: registry.example.internal/librechat-ai/code-interpreter-worker:sha-c7bf37d6977dffcccc687e29c0b1514036c24e63
+    environment:
+      <<: [*redis, *internal-token, *bridge]
+      LOCAL_MODE: "false"
+      CODEAPI_HARDENED_SANDBOX_MODE: "true"
+      CODEAPI_AUTH_PROVIDER: librechat-jwt
+      CODEAPI_JWT_SINGLE_TENANT_ID: legacy
+      # Signs the per-execution manifest; the sandbox holds the public half.
+      CODEAPI_EXECUTION_MANIFEST_PRIVATE_KEY: CHANGE_ME
+      SANDBOX_ENDPOINT: http://sandbox-runner:2000/api/v2
+      EGRESS_GATEWAY_URL: http://egress_gateway:3190
+      PYTHON_CONCURRENCY: "2"
+      OTHER_CONCURRENCY: "4"                                          # 2 + 4 <= 8 sandbox job slots; 8 GiB runs in a 24 GiB VM
+      WORKER_HEALTH_PORT: "3113"
+      SANDBOX_RUN_MEMORY_LIMIT: "8589934592"
+      MAX_FILE_SIZE: "2147483648"
+      EXECUTION_MANIFEST_MAX_UPLOAD_BYTES: "2147483648"
+      EXECUTION_MANIFEST_MAX_OUTPUT_FILES: "2000"
+      EXECUTION_MANIFEST_MAX_REQUESTS: "30000"
+      JOB_TIMEOUT: "1800000"
+      SESSION_CACHE_TTL: "604800"
+      EGRESS_GATEWAY_MAX_FILE_BYTES: "2147483648"
+
+  egress_gateway:
+    image: registry.example.internal/librechat-ai/code-interpreter-egress-gateway:sha-c7bf37d6977dffcccc687e29c0b1514036c24e63
+    # Startup patch, no image rebuild (the gateway runs its TypeScript source with bun):
+    # - 1st sed: adds the forensic extensions to the gateway's own allowlist (packages/code/src/protocol.ts);
+    #   without it the gateway answers 403 and .pcap/.evtx/... outputs are gone in the next call.
+    # - 2nd sed: isSupportedBridgeArtifactName() returns true, so files without a listed extension
+    #   (rotated logs such as app.log.1) are kept too. The runner side is in blueteam.patch.
+    # - grep: refuses to start if a sed did not apply (upstream changed the file): fail loudly, never drop files.
+    # - bun: header limit 1 MiB (default 16 KiB); the egress grant header grows with the number of input files,
+    #   HTTP 431 at about 70 files.
+    command:
+      - sh
+      - -c
+      - >-
+        sed -i "/^    '\.vbs',/a\    '.pcap', '.pcapng', '.cap', '.evtx', '.evt', '.etl', '.dmp', '.mem', '.raw', '.vmem', '.lime', '.e01', '.dd', '.img', '.bin', '.exe', '.dll', '.sys', '.elf', '.so', '.lnk', '.pf', '.db', '.sqlite', '.sqlite3', '.reg', '.dat', '.hve', '.yar', '.yara', '.rules', '.eml', '.msg', '.mbox', '.pst', '.ost', '.xz', '.zst', '.lz4', '.tgz', '.cab', '.msi', '.iso', '.vhd', '.vhdx', '.vmdk', '.apk', '.jar', '.pyc', '.plist', '.har', '.ndjson', '.ps', '.ioc', '.stix', '.misp'," /packages/code/src/protocol.ts &&
+        grep -q "'.pcapng'" /packages/code/src/protocol.ts &&
+        sed -i "/^export function isSupportedBridgeArtifactName/a\  return true; /* blueteam: allow all files */" /packages/code/src/protocol.ts &&
+        grep -q "blueteam: allow all files" /packages/code/src/protocol.ts &&
+        exec bun run --max-http-header-size=1048576 src/egress-gateway.ts
+    environment:
+      <<: [*redis, *internal-token]
+      SERVICE_NAME: egress-gateway
+      CODEAPI_HARDENED_SANDBOX_MODE: "true"
+      CODEAPI_EGRESS_LEDGER_REQUIRED: "true"
+      CODEAPI_EGRESS_GRANT_SECRET: CHANGE_ME
+      EGRESS_GATEWAY_PORT: "3190"
+      EGRESS_GATEWAY_FILE_SERVER_URL: http://file_server:3000
+      EGRESS_GATEWAY_TOOL_CALL_SERVER_URL: http://tool_call_server:3033
+      EGRESS_GATEWAY_MAX_TOOL_CALL_BYTES: "1048576"
+      JOB_TIMEOUT: "1800000"
+      EXECUTION_MANIFEST_MAX_REQUESTS: "30000"
+      SESSION_CACHE_TTL: "604800"
+      EGRESS_GATEWAY_MAX_FILE_BYTES: "2147483648"                     # files in/out of the sandbox (default 10 MB)
+      MAX_FILE_SIZE: "2147483648"
+
+  tool_call_server:
+    image: registry.example.internal/librechat-ai/code-interpreter-tool-call-server:sha-c7bf37d6977dffcccc687e29c0b1514036c24e63
+    environment:
+      <<: *redis
+      TOOL_CALL_SERVER_PORT: "3033"
+      TOOL_CALL_REQUEST_TIMEOUT: "300000"
+      TOOL_CALL_SESSION_EXPIRY: "600"
+
+  # Launcher for the container that runs user code. It only holds the docker CLI: it removes any stale
+  # `coderunner-sandbox`, `docker run`s the real one on this stack's network under the name the other services
+  # expect (`sandbox-runner`) and waits for it. When the sandbox exits, the launcher exits with its status
+  # (swarm restarts both); on SIGTERM the launcher runs `docker stop -t 20` itself (the KVM image's PID 1 ignores
+  # SIGTERM). Every KVM_/LAUNCHER_/SANDBOX_/CODEAPI_/EGRESS_ variable below is passed on.
+  # The docker socket makes this launcher root-equivalent on the node: it runs nothing but the command below,
+  # and the sandbox container itself does NOT get the socket.
+  sandbox:
+    image: docker:29-cli
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    stop_grace_period: 30s
+    command:
+      - sh
+      - -c
+      - >-
+        docker rm -f coderunner-sandbox >/dev/null 2>&1;
+        trap 't=1; docker stop -t 20 coderunner-sandbox >/dev/null 2>&1' TERM INT;
+        docker run --rm --name coderunner-sandbox --sig-proxy=false
+        --network coderunner-internal --network-alias sandbox-runner
+        --device /dev/kvm
+        --health-cmd /usr/local/bin/sandbox-runner-healthcheck.sh
+        --health-interval 5s --health-timeout 3s --health-retries 60 --health-start-period 20s
+        $$(env | grep -E '^(KVM_|LAUNCHER_|SANDBOX_|CODEAPI_|EGRESS_)' | cut -d= -f1 | sed 's/^/-e /')
+        registry.example.internal/librechat-ai/code-interpreter-sandbox-runner:sha-c7bf37d-blueteam6 & c=$$!;
+        wait $$c; s=$$?;
+        if [ -n "$$t" ]; then wait $$c; s=$$?; fi;
+        exit $$s
+    healthcheck:
+      test: ["CMD-SHELL", "[ \"$$(docker inspect -f '{{.State.Health.Status}}' coderunner-sandbox 2>/dev/null)\" = healthy ]"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    environment:
+      KVM_ENABLED: "true"
+      LAUNCHER_PACKAGES_HOST: /disabled-host-packages
+      CODEAPI_HARDENED_SANDBOX_MODE: "true"
+      EGRESS_GATEWAY_URL: http://egress_gateway:3190
+      SANDBOX_EXECUTE_BODY_LIMIT: 50mb
+      SANDBOX_MAX_FILE_SIZE: "2147483648"                             # largest file kept between calls (default 10 MB)
+      EGRESS_GATEWAY_MAX_FILE_BYTES: "2147483648"
+      SANDBOX_RLIMIT_FSIZE: "6144"                                    # MB: largest file code may write (default 100)
+      SANDBOX_MAX_OUTPUT_FILES: "2000"                                # files one call may add (default 50)
+      SANDBOX_MAX_INPUT_FILES: "6000"                                 # files copied back in next call (default 256); above it every call is rejected
+      SANDBOX_PACKAGES_DIRECTORY: /pkgs
+      SANDBOX_LOG_LEVEL: INFO
+      SANDBOX_OUTPUT_MAX_SIZE: "262144"                               # stdout chars; going over KILLS the run (default 1024)
+      SANDBOX_MAX_CONCURRENT_JOBS: "8"
+      SANDBOX_PER_JOB_UIDS: "true"
+      SANDBOX_JOB_UID_BASE: "200000"
+      SANDBOX_JOB_GID_BASE: "200000"
+      SANDBOX_WORKSPACE_REAPER_MAX_AGE_SECONDS: "3600"
+      SANDBOX_RUN_MEMORY_LIMIT: "8589934592"                          # 8 GiB per run, keep >= the api value: files in /mnt/data (RAM) count against it
+      SANDBOX_RUN_TIMEOUT: "1200000"                                  # 20 min per run (also its CPU-time limit); JOB_TIMEOUT must be higher
+      SANDBOX_RUN_CPU_TIME: "1200000"
+      SANDBOX_MAX_PROCESS_COUNT: "512"                                # RLIMIT_NPROC per run (default 64)
+      SANDBOX_COMPILE_TIMEOUT: "30000"
+      LAUNCHER_VCPUS: "4"
+      LAUNCHER_RAM_MIB: "24576"                                       # 6 GB /mnt/data tmpfs (RAM) + up to 8 GiB per run + room for the tools
+      LAUNCHER_LOG_LEVEL: "3"
+      # Sandboxed code has no network; its only way out is the egress gateway (files + tool calls).
+      SANDBOX_ALLOWED_LOCAL_NETWORK_PORT: "3190"
+      SANDBOX_FORWARD_TARGET: egress_gateway:3190
+      SANDBOX_REQUIRE_EGRESS_MANIFEST: "true"
+      SANDBOX_EXECUTION_MANIFEST_PUBLIC_KEY: CHANGE_ME
+      SANDBOX_RUNNER_CLOCK_SKEW_LIVENESS_LIMIT_SECONDS: "10"
+      SANDBOX_RUNNER_HEALTHCHECK_TIMEOUT_SECONDS: "2"
+
+  file_server:
+    image: registry.example.internal/librechat-ai/code-interpreter-file-server:sha-c7bf37d6977dffcccc687e29c0b1514036c24e63
+    environment:
+      <<: *redis
+      MINIO_BUCKET: codeapi
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: "9000"
+      MINIO_USE_SSL: "false"
+      MINIO_ACCESS_KEY: codeapi
+      MINIO_SECRET_KEY: CHANGE_ME                                     # = MINIO_ROOT_PASSWORD below
+      FILE_SERVER_PORT: "3000"
+      SESSION_CACHE_TTL: "604800"
+      MAX_FILE_SIZE: "2147483648"
+
+  redis:                                                              # Valkey; the others reach it as `redis`
+    image: valkey/valkey:9.1.1
+    command: ["valkey-server", "--requirepass", "CHANGE_ME", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+
+  # S3 store for sandbox session files. Nothing upstream deletes old session files: the entrypoint (re)applies a
+  # 7-day expiry rule on every start (matches SESSION_CACHE_TTL above).
+  minio:
+    image: chainguard/minio:latest
+    user: "0:0"                                                       # image default uid 65532 cannot write a fresh named volume
+    entrypoint: ["sh", "-c"]
+    command: ['(until mc alias set local http://127.0.0.1:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; do sleep 2; done; mc mb --ignore-existing local/codeapi >/dev/null; case "$$(mc ilm rule export local/codeapi 2>/dev/null)" in *Days?:7}*) echo "ilm: 7 d expiry present";; *) mc ilm rule add --expire-days 7 local/codeapi;; esac) & exec minio server /data --console-address :9001']
+    environment:
+      MINIO_ROOT_USER: codeapi
+      MINIO_ROOT_PASSWORD: CHANGE_ME
+    volumes:
+      - minio_data:/data
+
+networks:
+  default:                                                            # fixed name + attachable: the launcher attaches the sandbox to it
+    name: coderunner-internal
+    driver: overlay
+    attachable: true
+  code-backend:                                                       # shared with the LibreChat service
+    external: true
+
+volumes:
+  redis_data:
+  minio_data:

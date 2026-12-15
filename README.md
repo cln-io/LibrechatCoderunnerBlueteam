@@ -55,6 +55,10 @@ probes `bpf()`, which the policy kills) rather than loosen it.
 
 ## Build
 
+There is no separate Dockerfile in this repo: the build uses upstream's `api/Dockerfile` at the pinned commit,
+and `blueteam/blueteam.patch` changes it (see the `api/Dockerfile` part at the top of the patch). `build.sh`
+fetches upstream, applies the patch, copies `blueteam/` next to it and builds.
+
 Requirements: an x86_64 Linux host (the image is linux/amd64; emulation takes many hours), Docker with buildx,
 git, about 60 GB free disk, and outbound HTTPS to Debian mirrors, GitHub and the other sources listed at the top
 of `blueteam/install-tools.sh`. A first build takes roughly 45 to 60 minutes on 16 vCPUs, longer on smaller
@@ -122,6 +126,10 @@ the sandbox (needed when that host starts the runner with a `docker run` that ha
 4. Add the skill (below), or at least tell the model in the agent prompt that the sandbox has offline blue-team
    tools, that `blueteam-tools` lists them and that uploads are in `/mnt/data`.
 5. Check: `blueteam-tools` in a chat; upload a pcap and run `zeek-pcap /mnt/data/x.pcap`; a plot still works.
+
+A complete example stack with every override below (limits, the gateway startup patch, the KVM launcher,
+the object store expiry) is in [`deploy/docker-stack.example.yml`](deploy/docker-stack.example.yml); set the
+`CHANGE_ME` values.
 
 Limits that worked for this toolset (names checked against upstream `c7bf37d`):
 
