@@ -3,7 +3,9 @@
 Upload the file(s) from `files/` into a NEW chat with the Blueteam agent and paste the prompt. Each folder's
 README has the answer key ("a good answer contains") so you can judge the result, plus a follow-up prompt.
 Everything is synthetic: documentation IP ranges, `.test` domains, fake people. No malware, nothing executable.
-Not yet run in the real sandbox: try each once before showing it.
+All five were run once in the real sandbox (image built from this repository, one model). 01, 02, 05 and 06
+came out right from the prompt below; 07 needs the full prompt that names the reference data. Screenshots are in
+`screenshots/`. Try each once on your own model before showing it.
 
 | # | Demo | Upload | Prompt |
 |---|---|---|---|
