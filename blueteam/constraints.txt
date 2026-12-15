@@ -1,0 +1,4 @@
+# Floors that keep the resolver from trading modern crypto libs for old tools
+# (chepy 7 pulled cryptography 41, pyinstxtractor-ng pinned pycryptodome 3.17: both dropped).
+cryptography>=46
+pycryptodome>=4

@@ -1,0 +1,117 @@
+# Debian 13 (trixie) packages added to the sandbox rootfs (stage `sandbox-build` of api/Dockerfile).
+# Checked to exist on trixie amd64 on 2026-12-11. One per line; `#` starts a comment.
+# Left out on purpose: nmap, masscan, netcat, socat, whois, dnsutils (sandbox has no network),
+# gdb, strace, ltrace (ptrace is blocked by the sandbox seccomp policy), hashcat (needs a GPU),
+# apktool/jadx (pull a ~250 MB Java runtime; add default-jre-headless + apktool if wanted).
+
+# --- download helpers for install-tools.sh (harmless offline)
+curl
+unzip
+
+# --- network / pcap (files only: no live capture in the sandbox)
+tshark
+wireshark-common
+tcpdump
+tcpflow
+ngrep
+nfdump
+argus-client
+p0f
+chaosreader
+suricata
+suricata-update
+
+# --- binaries / malware triage
+binutils
+xxd
+hexyl
+yara
+upx-ucl
+binwalk
+ssdeep
+hashdeep
+pev
+osslsigncode
+capstone-tool
+innoextract
+msitools
+
+# --- archives
+7zip
+unar
+cabextract
+zstd
+lz4
+lzip
+brotli
+cpio
+rpm2cpio
+xz-utils
+
+# --- documents / email
+libimage-exiftool-perl
+exiv2
+qpdf
+mupdf-tools
+ripmime
+mpack
+
+# --- disk & Windows artefact forensics
+sleuthkit
+ewf-tools
+testdisk
+foremost
+scalpel
+dc3dd
+dcfldd
+regripper
+libevtx-utils
+libesedb-utils
+liblnk-utils
+libmsiecf-utils
+libolecf-utils
+libregf-utils
+libvshadow-utils
+libfvde-utils
+
+# --- stego / passwords (offline)
+steghide
+stegseek
+outguess
+john
+
+# --- AV (signatures baked at build time, see BLUETEAM_CLAMAV_DB)
+clamav
+
+# --- data wrangling
+sqlite3
+miller
+ripgrep
+xmlstarlet
+graphviz
+tree
+less
+diffutils
+patch
+openssl
+gnupg
+
+# --- blueteam5: virtual disks / encrypted volumes (info + export tools only: no FUSE mounts in the sandbox)
+qemu-utils
+libbde-utils
+libluksde-utils
+libvmdk-utils
+libvhdi-utils
+libqcow-utils
+libfsapfs-utils
+libvslvm-utils
+libscca-utils
+
+# --- blueteam5: mail stores, QR codes, Linux audit logs (ausearch/aureport -if FILE), reports
+pst-utils
+zbar-tools
+auditd
+pandoc
+
+# --- blueteam5: ICU for the .NET runtime (Eric Zimmerman tools)
+libicu76

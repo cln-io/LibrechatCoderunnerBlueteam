@@ -1,0 +1,240 @@
+# LibreChat code-interpreter sandbox with offline blue-team tools
+
+A build kit for one image: the sandbox runner of
+[LibreChat-AI/code-interpreter](https://github.com/LibreChat-AI/code-interpreter) (pinned at commit `c7bf37d`,
+v1.11.0) with about 130 offline DFIR and blue-team tools baked into the sandbox root disk: Zeek, Suricata with
+ET Open rules, tshark, YARA / YARA-X with YARA Forge, capa, FLOSS, ClamAV, Hayabusa, Chainsaw, Eric Zimmerman's
+tools, dissect, Volatility 3, Sleuth Kit, Trivy, Binary Refinery, speakeasy, DuckDB and more. The full list is in
+[`blueteam/TOOLS.md`](blueteam/TOOLS.md); it is also baked into the image and printed by `blueteam-tools`.
+
+The model in LibreChat runs these tools through the normal Code Interpreter ("Run Code") on files the user
+uploads. The other code-interpreter services and LibreChat itself stay upstream; only the sandbox runner image
+changes.
+
+## What changes compared to upstream
+
+All changes to upstream files are in [`blueteam/blueteam.patch`](blueteam/blueteam.patch):
+
+- **Tools**: `api/Dockerfile` runs `blueteam/install-tools.sh` in the stage that builds the sandbox root disk,
+  before upstream's hardening step. Apt packages, SHA-256-pinned release binaries, rule sets and wrappers.
+  Everything a tool needs at run time lives under `/usr` (the jail mounts no `/etc`, `/opt` or `/var`).
+  Python packages come from a pinned lock (`blueteam/requirements.lock`) installed next to upstream's list.
+  Perl is kept (upstream deletes it; exiftool, RegRipper and chaosreader need it).
+- **Output files**: upstream keeps only files with known extensions in `/mnt/data` between calls. The patch keeps
+  every file name (rotated logs, `.pcap`, `.evtx` and extensionless files were silently dropped).
+  `SANDBOX_BLUETEAM_ALLOW_ALL_FILES=0` on the runner restores the upstream list, extended with common forensic
+  extensions.
+- **Upload timeout**: output upload timeout is 30 s plus 1 s per 5 MB instead of a flat 30 s, so big outputs are
+  not dropped.
+- **Jail resources**: `/tmp` in the jail 1 GB instead of 20 MB, `cgroup_pids_max` 512 instead of 64, the runner's
+  `/tmp` tmpfs (which holds every session's `/mnt/data`) 6 GB instead of 1 GB, and `/etc/passwd` / `/etc/group`
+  entries for the sandbox uid (capa, FLOSS, john and tcpflow fail without one).
+- **Jail shim**: [`blueteam/jailshim.c`](blueteam/jailshim.c), an `LD_PRELOAD` library set only by the .NET (EZ
+  tools) and Zeek wrappers. The job seccomp policy answers EPERM to `sched_setaffinity` and `socketpair`;
+  CoreCLR treats the first as fatal and Zeek needs a wake-up fd pair. The shim answers inside the process
+  (affinity: success; socketpair: a pipe). It does not change what the kernel allows.
+- **scapy**: [`blueteam/scapy-patch.py`](blueteam/scapy-patch.py) makes scapy's netlink interface scan return
+  nothing and adds a synthetic loopback, so `from scapy.all import *` works without sockets.
+- **Small fixes** in the patch for Python 3.14 (pyshark event loop, STPyV8 ICU data path, Binary Refinery units
+  that would shadow real tools such as `zstd`).
+
+**The seccomp policy is upstream's, unmodified.** Tools that cannot work under it were dropped (Velociraptor
+probes `bpf()`, which the policy kills) rather than loosen it.
+
+## Security stance
+
+- The jail has no network: no lookups, downloads or live capture. Reference data (CISA KEV, EPSS, ATT&CK, LOLBAS,
+  GeoIP, ...) is a snapshot taken at build time; `ref-data` prints the fetch dates.
+- Upstream's isolation is unchanged: nsjail with its seccomp policy inside the microVM in KVM mode, uid 65534, read-only
+  `/usr`. The patch raises resource limits and keeps more files; it does not add capabilities or syscalls.
+- This is an analysis sandbox, not a detonation sandbox. Treat every sample as hostile: the tools parse, decode
+  and emulate (speakeasy) but nothing should execute sample code. Decoded payloads written to `/mnt/data` are
+  just as hostile when downloaded.
+- Sample content can contain text aimed at the model. Treat the model's conclusions as leads and check the tool
+  output it shows.
+
+## Build
+
+Requirements: an x86_64 Linux host (the image is linux/amd64; emulation takes many hours), Docker with buildx,
+git, about 60 GB free disk, and outbound HTTPS to Debian mirrors, GitHub and the other sources listed at the top
+of `blueteam/install-tools.sh`. A first build takes roughly 45 to 60 minutes on 16 vCPUs, longer on smaller
+hosts; rebuilds reuse cached layers. The result is a ~3 GB `docker save` tarball.
+
+```bash
+./build.sh [TAG_SUFFIX]        # default suffix blueteam6; never reuse a tag
+```
+
+`build.sh` fetches upstream at the pinned commit, applies the patch, builds the root disk, runs the jail test
+(below), builds the final image and writes `out/<image>.tar.gz` plus `.sha256`. The image is
+`librechat-ai/code-interpreter-sandbox-runner:sha-c7bf37d-<suffix>`.
+
+Options (environment): `BLUETEAM_CLAMAV_DB=0` (no ClamAV signatures), `BLUETEAM_SURICATA_RULES=0` (no ET Open),
+`BLUETEAM_VOL_SYMBOLS=1` (add Volatility 3 symbol packs, ~1 GB), `BUILDER` (buildx builder name, default
+`blueteam-sandbox`), `UPSTREAM_DIR` (use an existing upstream checkout).
+
+### On a remote builder
+
+From your workstation, `remote-build.sh` bootstraps the host if needed (`bootstrap-builder.sh`: Docker, buildx,
+tmux; Ubuntu/Debian/Amazon Linux 2023), syncs this folder, runs `run.sh` there in tmux (build, then upload with
+`send.sh`) and streams the log:
+
+```bash
+REMOTE_DIR=/srv/sandbox-build BUILDER=blueteam-sandbox SEND_HOST=https://send.example.org/ \
+  SSH_OPTS="-i ~/.ssh/builder" ./remote-build.sh user@host blueteam6
+```
+
+- `NO_SEND=1` skips the upload; `FETCH_TARBALL=1` copies the tarball back instead.
+- `send.sh` uploads to a [Send](https://github.com/timvisee/send) server with ffsend (pinned, checksum-verified)
+  and writes the link and sha256 to `out/SEND.txt` (mode 600). The link contains the decryption key: keep it
+  private. `SEND_DOWNLOADS` / `SEND_EXPIRY` set the limits.
+- On the builder, `./run.sh --status` and `./run.sh --log` show progress; the folder works without the
+  workstation.
+
+### Push to your registry
+
+```bash
+REGISTRY=registry.example.org ./import-image.sh out/<image>.tar.gz <sha256>
+REGISTRY=registry.example.org ./import-image.sh '<Send link>' <sha256>    # downloads with ffsend first
+```
+
+It verifies the sha256, loads, tags and pushes. `PREPULL_HOST=<ssh target>` also pulls it on the host that runs
+the sandbox (needed when that host starts the runner with a `docker run` that has no registry credentials).
+
+## Tests during the build
+
+- [`blueteam/smoke.sh`](blueteam/smoke.sh) runs over 60 checks: every tool starts and does one real thing
+  (writes and reads a pcap, compiles the YARA rules, cracks a test hash, runs Zeek and Suricata on a pcap, ...).
+- [`blueteam/jail-test.sh`](blueteam/jail-test.sh) runs it inside nsjail on the exact root disk that ships,
+  with the argument list (seccomp policy, mounts, uid maps, rlimits) taken from upstream's own
+  `api/src/nsjail.ts` `buildArgs()`. It fails if the policy no longer mentions the syscalls the shim works
+  around. A test with a simplified policy passed while the real one broke .NET, Zeek and scapy, hence this setup.
+- Any failure stops the build before the final image. Remaining differences from a deployment: no cgroup limits
+  and no microVM around the jail.
+
+## Deploy
+
+1. Push the image to a registry your code-interpreter deployment can pull from.
+2. Replace the sandbox runner image tag (`...code-interpreter-sandbox-runner:sha-c7bf37d...`) with
+   `...:sha-c7bf37d-<suffix>`. Keep the other code-interpreter services at upstream `c7bf37d`. Rollback is the
+   old tag.
+3. Raise the limits below. Upstream defaults suit small scripts; forensic work hits them quickly, and several
+   limits are enforced by more than one service, so a value set on one service alone often has no effect.
+4. Add the skill (below), or at least tell the model in the agent prompt that the sandbox has offline blue-team
+   tools, that `blueteam-tools` lists them and that uploads are in `/mnt/data`.
+5. Check: `blueteam-tools` in a chat; upload a pcap and run `zeek-pcap /mnt/data/x.pcap`; a plot still works.
+
+Limits that worked for this toolset (names checked against upstream `c7bf37d`):
+
+| Variable | Set on | Upstream default | Value that worked | Why |
+|---|---|---|---|---|
+| `SANDBOX_MAX_INPUT_FILES` | sandbox runner | 256 | 6000 | above it every call in the session is rejected |
+| `SANDBOX_MAX_OUTPUT_FILES` | sandbox runner | 50 | 2000 | files one call may add |
+| `EXECUTION_MANIFEST_MAX_OUTPUT_FILES` | api, service-worker | 50 | 2000 | files kept between calls |
+| `EXECUTION_MANIFEST_MAX_REQUESTS` | api, service-worker, egress gateway | 1000 | 30000 | file reads/uploads per call |
+| `SANDBOX_RUN_MEMORY_LIMIT` (bytes) | sandbox runner, api, service-worker | -1 (nsjail cfg: 512 MiB) | 8589934592 | api/worker send their own per-job value; ClamAV, 7z, Zeek need GBs |
+| `SANDBOX_RUN_TIMEOUT` / `SANDBOX_RUN_CPU_TIME` (ms) | sandbox runner | 30000 | 1200000 | 20 min per call |
+| `JOB_TIMEOUT` (ms) | api, service-worker, egress gateway | 300000 | 1800000 | must exceed the run timeout, or outputs are lost |
+| `SANDBOX_OUTPUT_MAX_SIZE` (bytes of stdout) | sandbox runner | 1024 | 262144 | going over kills the run |
+| `SANDBOX_MAX_PROCESS_COUNT` | sandbox runner | 64 | 512 | tshark, Suricata, 7z threads |
+| `SANDBOX_MAX_FILE_SIZE` | sandbox runner | 10000000 | 2147483648 | largest file kept between calls |
+| `MAX_FILE_SIZE`, `EXECUTION_MANIFEST_MAX_UPLOAD_BYTES`, `EGRESS_GATEWAY_MAX_FILE_BYTES` | api, service-worker, egress gateway, file server | 25 MB / 10 MB | 2147483648 | uploads above it fail with HTTP 413 |
+| `LAUNCHER_RAM_MIB` | launcher (KVM) | 2048 | 24576 | the 6 GB `/tmp` tmpfs and concurrent runs live in VM RAM |
+
+Also needed:
+
+- **Egress gateway file names.** The gateway has its own extension allowlist (`BRIDGE_ARTIFACT_EXTENSIONS` in
+  `packages/code/src/protocol.ts`) and answers 403 to other names, so outputs are lost even with the runner patch.
+  The gateway image runs the TypeScript source with bun, so a startup command can open it:
+  `sed -i "/^export function isSupportedBridgeArtifactName/a\  return true;" /packages/code/src/protocol.ts`
+  (check with `grep` that it applied).
+- **Gateway header size.** The egress grant header grows with the number of files; bun's 16 KiB default gives
+  HTTP 431 at about 70 files. Start the gateway with `bun --max-http-header-size=1048576 ...`.
+- **Storage.** Nothing in upstream deletes old session files from the object store; set an expiry rule on the
+  bucket.
+- **LibreChat** has its own upload size and timeout limits for code files, and its browser client maps file
+  extensions to MIME types; very large or unusual uploads may need changes there too. This kit does not touch
+  LibreChat.
+
+## LibreChat skill
+
+[`blueteam/skill/SKILL.md`](blueteam/skill/SKILL.md) tells the model how to work in this sandbox: which tool for
+which input, the file and memory limits, and known pitfalls. Package it as a folder and upload it in LibreChat:
+
+```bash
+mkdir -p /tmp/skill/blueteam-sandbox && cp blueteam/skill/SKILL.md /tmp/skill/blueteam-sandbox/
+(cd /tmp/skill && zip -r blueteam-sandbox.zip blueteam-sandbox)
+```
+
+The skill states the limits from the table above (8 GiB per call, 2000/6000 files, 20 min, ~250,000 characters
+of output); edit it if yours differ. Uploading a new zip creates a new skill: re-attach it in every agent that
+used the old one.
+
+## Known limitations
+
+- Offline only. No VirusTotal, WHOIS or DNS; reference data and the Trivy DB are as old as the image.
+- Volatility 3 Windows symbol packs are not bundled by default (`BLUETEAM_VOL_SYMBOLS=1`); without them
+  Windows plugins fail on builds they cannot resolve offline.
+- `ngrep`, `tcpdump`, `p0f` and friends only read files; there are no interfaces.
+- No mounting (FUSE, loop, nbd): disk images are read with dissect, Sleuth Kit and the libyal tools.
+- No ptrace (gdb, strace) and no sockets, by the seccomp policy.
+- Output per call is capped by `SANDBOX_OUTPUT_MAX_SIZE`; printing more kills the call.
+- File counts: above `SANDBOX_MAX_INPUT_FILES` files in a session, every later call is rejected and the user has
+  to start a new chat. Tools that write thousands of files (carving, `tshark --export-objects`) should write to
+  `/tmp` and keep an archive in `/mnt/data`. The skill explains this to the model.
+- `/mnt/data` and `/tmp` are RAM; files written there count against the per-run memory limit.
+- ClamAV needs about 1 GB RAM to load its signatures.
+- linux/amd64 only.
+
+## Adding a tool
+
+- Debian package: add it to `blueteam/apt-packages.txt` (check it exists on trixie amd64).
+- Python package: add it to `blueteam/requirements.in` and run `blueteam/lock.sh` (needs `uv`). Check that no
+  security library was downgraded (`grep -E '^(cryptography|pycryptodome)==' blueteam/requirements.lock`).
+- Release binary: add a `dl URL SHA256 FILE` line to `install-tools.sh` (GitHub's `assets[].digest` gives the
+  hash).
+- Anything with config or rules goes under `/usr/share/blueteam`; wrappers go in `/usr/local/bin`.
+- Add a line to `TOOLS.md` and a check to `smoke.sh`, bump the tag suffix, rebuild.
+
+## Files
+
+| File | Role |
+|---|---|
+| `build.sh` | build on an x86_64 Linux host: upstream + patch, root disk, jail test, final image, tarball |
+| `remote-build.sh` | drive a build on a remote host over ssh |
+| `bootstrap-builder.sh` | one-time builder setup (Docker, buildx, tmux, work folder) |
+| `run.sh` | entry point on the builder: build + upload in tmux, `--status`, `--log`, `--fg` |
+| `send.sh` | upload the tarball to a Send server with ffsend |
+| `import-image.sh` | verify, load, tag and push the image to your registry |
+| `blueteam/blueteam.patch` | all changes to upstream files |
+| `blueteam/install-tools.sh` | tools, rule sets, reference data and wrappers (runs in the image build) |
+| `blueteam/apt-packages.txt` | Debian 13 packages |
+| `blueteam/requirements.in`, `constraints.txt`, `upstream-packages.in`, `requirements.lock`, `lock.sh` | Python packages and the lock |
+| `blueteam/jailshim.c`, `blueteam/scapy-patch.py` | workarounds for the seccomp policy (see above) |
+| `blueteam/smoke.sh`, `blueteam/jail-test.sh` | build-time tests |
+| `blueteam/TOOLS.md` | tool index, baked into the image |
+| `blueteam/skill/SKILL.md` | LibreChat skill |
+| `blueteam/blueteam5-research.md` | tool evaluation that informed later additions |
+
+## Licence
+
+Upstream code-interpreter is licensed under the Apache License 2.0 (see its `LICENSE` and `NOTICE`, copyright
+ClickHouse, Inc.). `blueteam/blueteam.patch` modifies upstream files; the upstream parts it contains and the
+modified files it produces remain under Apache-2.0. Every tool installed into the image keeps its own licence
+(GPL, AGPL, BSD, MIT, Apache and others). If you distribute a built image, you take on those licences'
+obligations (for example source offers for GPL/AGPL components such as dissect).
+
+### Third-party data downloaded at build time
+
+These are fetched by `install-tools.sh` and baked into the image. Check their terms before redistributing a
+built image:
+
+- ClamAV signature databases (database.clamav.net, Cisco Talos terms); off with `BLUETEAM_CLAMAV_DB=0`.
+- Emerging Threats Open Suricata rules (rules.emergingthreats.net); off with `BLUETEAM_SURICATA_RULES=0`.
+- YARA Forge rule set (aggregated rules, licence per rule in its metadata, some non-commercial).
+- SigmaHQ rules (Detection Rule License), Hayabusa and Chainsaw rules, capa rules.
+- DB-IP Lite City/ASN (CC BY 4.0; show "IP Geolocation by DB-IP" with results).
+- MITRE ATT&CK (MITRE terms of use), CISA KEV, FIRST EPSS, LOLBAS, LOLDrivers, HijackLibs, LOLRMM, GTFOBins,
+  Tor exit list, Public Suffix List, AWS and GCP IP ranges.
+- Trivy vulnerability DB (aggregated from many advisory sources).
+- Volatility 3 symbol packs, only with `BLUETEAM_VOL_SYMBOLS=1` (derived from vendor debug symbols).
+- Eric Zimmerman's tools and the .NET runtime (downloaded binaries, own licences).

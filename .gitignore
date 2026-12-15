@@ -1,0 +1,23 @@
+out/
+.cache/
+build.log
+build.rc
+run.env
+.DS_Store
+# internal working docs: local only, never commit
+NOTES.md
+KNOWLEDGE.md
+BACKLOG.md
+# image tarballs, Send links, local scratch
+*.tar.gz
+*.tar.gz.sha256
+SEND*.txt
+send-dl.*/
+.env
+*.env
+scratch/
+# drafts and demos: local only
+blog/
+demo/
+# local agent experiments
+blueteam/agent/

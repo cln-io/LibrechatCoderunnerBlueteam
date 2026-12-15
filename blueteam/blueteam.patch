@@ -1,0 +1,244 @@
+diff --git a/api/Dockerfile b/api/Dockerfile
+index c065c4a..a1aa5f6 100644
+--- a/api/Dockerfile
++++ b/api/Dockerfile
+@@ -44,6 +44,11 @@ RUN gcc -shared -fPIC -O2 -Wall -Wextra -Werror -I/usr/local/include/node -o /us
+     && gcc -O2 -static -o /usr/local/bin/sandbox-rootfs-setup /tmp/rootfs-setup.c \
+     && chmod 0111 /usr/local/bin/spec-guard /usr/local/bin/sandbox-rootfs-setup
+ 
++# BLUETEAM: LD_PRELOAD shim for the .NET and Zeek wrappers (see blueteam/jailshim.c). Built here because the
++# sandbox root disk has no compiler; bookworm glibc is older than the root disk's, so the .so loads there.
++COPY blueteam/jailshim.c /tmp/jailshim.c
++RUN gcc -shared -fPIC -O2 -Wall -Wextra -Werror -o /usr/local/lib/blueteam-jailshim.so /tmp/jailshim.c
++
+ # Native policy/transport verification without building the full runner.
+ FROM nsjail-builder AS nsjail-ipc-test
+ ENV SANDBOX_PIPE_ADDON=/usr/local/lib/anonymous-pipes.node
+@@ -77,6 +82,11 @@ RUN apt-install \
+     libudunits2-dev libpng-dev libxml2-dev libcairo2-dev \
+     libfreetype6-dev
+ 
++# BLUETEAM: cmake for source builds of capstone; the pinned lock (upstream list + cyber packages).
++RUN apt-install cmake
++COPY blueteam/requirements.lock /blueteam-requirements.txt
++COPY blueteam/scapy-patch.py /blueteam-scapy-patch.py
++
+ RUN mkdir -p /pkgs
+ 
+ COPY docker/python-runtime /python-runtime
+@@ -125,6 +135,15 @@ RUN apt-get update && \
+ # in its minimal build.
+ RUN [ -x /usr/bin/mawk ] && ln -sf /usr/bin/mawk /usr/bin/awk
+ 
++# BLUETEAM: offline analysis tools, rule sets and wrappers (see the build kit README.md). Must run
++# before the hardening step below, which deletes apt/dpkg.
++ARG BLUETEAM_CLAMAV_DB=1
++ARG BLUETEAM_SURICATA_RULES=1
++ARG BLUETEAM_VOL_SYMBOLS=0
++COPY blueteam /tmp/blueteam
++RUN BLUETEAM_CLAMAV_DB=$BLUETEAM_CLAMAV_DB BLUETEAM_SURICATA_RULES=$BLUETEAM_SURICATA_RULES \
++    BLUETEAM_VOL_SYMBOLS=$BLUETEAM_VOL_SYMBOLS bash /tmp/blueteam/install-tools.sh && rm -rf /tmp/blueteam
++
+ RUN sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen && locale-gen
+ 
+ COPY --from=nsjail-builder /nsjail/nsjail /usr/sbin/nsjail
+@@ -132,6 +151,8 @@ COPY --from=nsjail-builder /usr/local/bin/spec-guard /usr/local/bin/spec-guard
+ COPY --from=nsjail-builder /usr/local/bin/tool-call-pipe-bridge /usr/local/bin/tool-call-pipe-bridge
+ COPY --from=nsjail-builder /usr/local/bin/sandbox-supervisor-policy /usr/local/bin/sandbox-supervisor-policy
+ COPY --from=nsjail-builder /usr/local/lib/anonymous-pipes.node /usr/local/lib/anonymous-pipes.node
++# BLUETEAM: under /usr so the jail (which only mounts /usr, /pkgs, /tmp) can load it
++COPY --from=nsjail-builder /usr/local/lib/blueteam-jailshim.so /usr/lib/blueteam/jailshim.so
+ ENV SANDBOX_PIPE_ADDON=/usr/local/lib/anonymous-pipes.node
+ RUN chmod +x /usr/sbin/nsjail
+ 
+@@ -157,7 +178,7 @@ RUN mkdir -p /pkgs /tmp/sandbox
+ RUN find / -xdev -perm /6000 -exec chmod ug-s {} + 2>/dev/null || true
+ 
+ RUN rm -f /usr/bin/nsenter /usr/bin/unshare /usr/bin/chroot /usr/sbin/chroot \
+-         /usr/bin/perl* /usr/bin/apt /usr/bin/apt-get /usr/bin/dpkg \
++         /usr/bin/apt /usr/bin/apt-get /usr/bin/dpkg \
+          /usr/sbin/adduser /usr/sbin/useradd /usr/sbin/usermod \
+          /usr/sbin/groupadd /usr/sbin/groupmod \
+          /usr/bin/su \
+diff --git a/api/config/sandbox.cfg b/api/config/sandbox.cfg
+index b9f7ce6..28cd838 100644
+--- a/api/config/sandbox.cfg
++++ b/api/config/sandbox.cfg
+@@ -60,6 +60,18 @@ mount {
+     dst: "/etc/hosts"
+ }
+ 
++# BLUETEAM: the jail has no /etc, so the sandbox uid (65534) has no passwd entry. Tools that look up the
++# current user then fail: capa and FLOSS ("No username set in the environment"), john (cannot make ~/.john),
++# tcpflow (segfault writing its report). Found by running the smoke test inside nsjail (jail-test.sh).
++mount {
++    src_content: "sandbox:x:65534:65534:sandbox:/mnt/data:/bin/bash\n"
++    dst: "/etc/passwd"
++}
++mount {
++    src_content: "sandbox:x:65534:\n"
++    dst: "/etc/group"
++}
++
+ # Device nodes
+ mount {
+     src: "/dev/null"
+@@ -89,7 +101,8 @@ mount {
+     rw: true
+     is_bind: false
+     noexec: true
+-    options: "size=20m"
++    # BLUETEAM: was 20m (sort, tempfile, tshark spill here); counts against the run memory cap
++    options: "size=1g"
+ }
+ 
+ # Mount fresh procfs (read-only) inside the sandbox's PID namespace.
+@@ -173,7 +186,8 @@ mount { dst: "/proc/1/net" fstype: "tmpfs" rw: false is_bind: false options: "si
+ # cgroup limits (defaults, overridden per-request via CLI flags)
+ cgroup_mem_max: 536870912
+ cgroup_mem_swap_max: 0
+-cgroup_pids_max: 64
++# BLUETEAM: was 64 (tshark/suricata/7z threads); RLIMIT_NPROC comes from SANDBOX_MAX_PROCESS_COUNT
++cgroup_pids_max: 512
+ 
+ # Seccomp policy is passed via CLI --seccomp_string in nsjail.ts
+ # to avoid protobuf multi-line seccomp_string concatenation issues.
+diff --git a/api/src/entrypoint.sh b/api/src/entrypoint.sh
+index a3e9af3..23da1f6 100755
+--- a/api/src/entrypoint.sh
++++ b/api/src/entrypoint.sh
+@@ -31,8 +31,11 @@ NSJAIL_CONFIG_SOURCE="${NSJAIL_CONFIG:-/sandbox_api/config/sandbox.cfg}"
+ # Mount tmpfs on /tmp for fast, memory-backed file I/O.
+ # On the KVM path, /tmp is on virtiofs-backed rootfs which has rename() quirks.
+ # tmpfs avoids this and is faster for the small files NsJail jobs use.
+-if mount -t tmpfs -o size=1g tmpfs /tmp 2>/dev/null; then
+-    echo "Mounted tmpfs (1g) on /tmp"
++# BLUETEAM: 6g instead of 1g. /tmp/sandbox holds every session's /mnt/data, and
++# forensic archives (EVTX/log dumps) expand to several GB. tmpfs only uses RAM
++# as it fills; size it below LAUNCHER_RAM_MIB.
++if mount -t tmpfs -o size=6g tmpfs /tmp 2>/dev/null; then
++    echo "Mounted tmpfs (6g) on /tmp"
+ else
+     echo "WARNING: tmpfs mount on /tmp failed — falling back to rootfs"
+ fi
+diff --git a/api/src/job.ts b/api/src/job.ts
+index 88d3e5b..fc01e98 100644
+--- a/api/src/job.ts
++++ b/api/src/job.ts
+@@ -552,9 +552,20 @@ const SUPPORTED_EXTENSIONS = new Set([
+   '.helmignore', '.helmfile', '.jenkinsfile', '.vagrantfile',
+   '.eslintrc', '.prettierrc', '.editorconfig', '.nomad',
+   '.bat', '.cmd', '.deb', '.log', '.rpm', '.vbs',
++  // BLUETEAM: forensic artefacts must survive between calls; without these an extracted
++  // capture/image is silently dropped from /mnt/data after the call that produced it.
++  '.pcap', '.pcapng', '.cap', '.evtx', '.evt', '.etl', '.dmp', '.mem', '.raw', '.vmem',
++  '.lime', '.e01', '.dd', '.img', '.bin', '.exe', '.dll', '.sys', '.elf', '.so', '.lnk',
++  '.pf', '.db', '.sqlite', '.sqlite3', '.reg', '.dat', '.hve', '.yar', '.yara', '.rules',
++  '.eml', '.msg', '.mbox', '.pst', '.ost', '.xz', '.zst', '.lz4', '.tgz', '.cab', '.msi',
++  '.iso', '.vhd', '.vhdx', '.vmdk', '.apk', '.jar', '.pyc', '.plist', '.har', '.ndjson',
++  '.ps', '.ioc', '.stix', '.misp',
+ ]);
+ 
+ function isSupportedOutputFilename(name: string): boolean {
++  // BLUETEAM: keep every file name between calls (rotated logs such as app, app.1, app.2 have no listed
++  // extension and were dropped). SANDBOX_BLUETEAM_ALLOW_ALL_FILES=0 restores the list below.
++  if (process.env.SANDBOX_BLUETEAM_ALLOW_ALL_FILES !== '0') return true;
+   const basename = path.basename(name);
+   const ext = path.extname(basename).toLowerCase();
+   const dottedBasename = `.${basename}`;
+@@ -2675,7 +2686,8 @@ export class Job {
+         this.log.warn({ file: file.name, err: error }, 'Upload file stream error');
+       });
+       const controller = new AbortController();
+-      timeout = setTimeout(() => controller.abort(), 30000);
++      // BLUETEAM: 30 s flat dropped big outputs silently; allow 30 s + 1 s per 5 MB (2 GiB ~ 7.5 min).
++      timeout = setTimeout(() => controller.abort(), 30000 + Math.ceil(size / 5_000));
+       response = await fetch(url, {
+         method: 'PUT',
+         headers,
+diff --git a/api/src/walker.test.ts b/api/src/walker.test.ts
+index 44e252a..4ed1abe 100644
+--- a/api/src/walker.test.ts
++++ b/api/src/walker.test.ts
+@@ -580,7 +580,7 @@ describe('walkDir / regular file handling', () => {
+ 
+   it('filters out unsupported extensions', async () => {
+     await fsp.writeFile(path.join(tmpDir, 'keep.py'), 'print(1)');
+-    await fsp.writeFile(path.join(tmpDir, 'skip.exe'), 'binary');
++    await fsp.writeFile(path.join(tmpDir, 'skip.xyz'), 'binary');
+ 
+     const job = makeJob();
+     const internals = asInternals(job);
+@@ -1389,7 +1389,7 @@ describe('handleSessionFiles / persisted input deletion', () => {
+     const fixtures = path.join(tmpDir, 'fixtures');
+     await fsp.mkdir(fixtures);
+     await fsp.writeFile(path.join(tmpDir, inherited.name), '{}');
+-    await fsp.writeFile(path.join(fixtures, 'unsupported.bin'), 'binary');
++    await fsp.writeFile(path.join(fixtures, 'unsupported.xyz'), 'binary');
+     const internals = asInternals(makeJob({ files: [inherited] }));
+     internals.submissionDir = tmpDir;
+ 
+diff --git a/docker/package-init.sh b/docker/package-init.sh
+index 7551504..0bc4d1a 100644
+--- a/docker/package-init.sh
++++ b/docker/package-init.sh
+@@ -303,6 +303,59 @@ if [ -f "$PIP_PATH" ]; then
+         PYTHON_PACKAGES_INSTALLED=true
+     fi
+ 
++    # BLUETEAM: pinned lock = upstream list above + cyber packages (blueteam/requirements.in).
++    if [ -f /blueteam-requirements.txt ]; then
++        if ! "${PYTHON_INSTALL_CMD[@]}" -r /blueteam-requirements.txt; then
++            echo "ERROR: blueteam Python packages failed"
++            INSTALL_FAILED=true
++            PYTHON_PACKAGES_INSTALLED=false
++        fi
++        # BLUETEAM: python-evtx 0.8.1 console scripts import a non-existent "scripts" package and
++        # would shadow the Rust evtx_dump in /usr/local/bin: drop them (the library still works).
++        grep -l '^from scripts\.' "$PKG_DEST"/bin/* 2>/dev/null | xargs -r rm -f
++        # BLUETEAM: Binary Refinery installs ~390 unit commands with short names. Seven have the name of a
++        # real tool and would shadow it on PATH (zstd -d F would start a refinery unit): rename them r.NAME.
++        # smoke.sh fails the build if any other unit name collides with a system binary.
++        for bt_u in zstd lz4 brotli rev nop lzma lzip; do
++            if grep -q 'refinery\.units' "$PKG_DEST/bin/$bt_u" 2>/dev/null; then mv "$PKG_DEST/bin/$bt_u" "$PKG_DEST/bin/r.$bt_u"; fi
++        done
++        # BLUETEAM: pyshark 0.6 on Python 3.14: no implicit event loop in the main thread, and
++        # asyncio child watchers were removed. Always make a new loop; skip the watcher block.
++        bt_cap=$(ls "$PKG_DEST"/lib/python3*/site-packages/pyshark/capture/capture.py 2>/dev/null | head -1)
++        if [ -n "$bt_cap" ]; then
++            sed -i -e 's/if threading\.current_thread() != threading\.main_thread():/if True:  # BLUETEAM py3.14 loop/' \
++                   -e 's/if os\.name == "posix" and isinstance(threading\.current_thread(), threading\._MainThread):/if False:  # BLUETEAM py3.14 watcher/' "$bt_cap"
++            if [ "$(grep -c 'BLUETEAM py3.14' "$bt_cap")" != 2 ]; then
++                echo "ERROR: blueteam pyshark py3.14 patch did not apply"
++                INSTALL_FAILED=true
++                PYTHON_PACKAGES_INSTALLED=false
++            fi
++        fi
++        # BLUETEAM (blueteam6): the job seccomp policy denies every socket(). scapy scans interfaces and routes
++        # over netlink at import, so `from scapy.all import *` (and ja4plus, which imports it) raised
++        # PermissionError in the jail. The patch makes the scan return nothing and adds a synthetic loopback.
++        bt_rt=$(ls "$PKG_DEST"/lib/python3*/site-packages/scapy/arch/linux/rtnetlink.py 2>/dev/null | head -1)
++        if [ -n "$bt_rt" ] && ! "$PKG_DEST/bin/python3" /blueteam-scapy-patch.py "$bt_rt"; then
++            echo "ERROR: blueteam scapy netlink patch did not apply"
++            INSTALL_FAILED=true
++            PYTHON_PACKAGES_INSTALLED=false
++        fi
++        # BLUETEAM (blueteam6): STPyV8 (peepdf's JavaScript engine) copies its ICU data to /usr/share/stpyv8 on
++        # first import. That is a read-only mount in the jail (EROFS, which STPyV8 does not catch), and /pkgs is
++        # built in this stage, not /usr. Point it at a folder inside the package tree and fill it now.
++        bt_v8=$(ls "$PKG_DEST"/lib/python3*/site-packages/STPyV8.py 2>/dev/null | head -1)
++        if [ -n "$bt_v8" ]; then
++            sed -i "s|\"/usr/share/stpyv8\"|\"$PKG_DEST/share/stpyv8\"|" "$bt_v8"
++            "$PKG_DEST/bin/python3" -c "import STPyV8; STPyV8.icu_sync()" || true
++            if [ ! -s "$PKG_DEST/share/stpyv8/icudtl.dat" ] || [ ! -s "$PKG_DEST/share/stpyv8/stpyv8-version.txt" ]; then
++                echo "ERROR: blueteam STPyV8 ICU data not in $PKG_DEST/share/stpyv8"
++                INSTALL_FAILED=true
++                PYTHON_PACKAGES_INSTALLED=false
++            fi
++            chmod -R a+rX "$PKG_DEST/share/stpyv8" 2>/dev/null || true
++        fi
++    fi
++
+     "$PIP_PATH" install --upgrade six 2>/dev/null || true
+     if [ "$PYTHON_PACKAGES_INSTALLED" = true ]; then
+         echo "$(date +%s)000" > "$PKG_DEST/.package-installed"
