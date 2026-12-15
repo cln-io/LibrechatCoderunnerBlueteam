@@ -1,0 +1,207 @@
+# Example single-host Docker Compose file for the code interpreter with the blue-team sandbox image.
+# Values marked CHANGE_ME are yours to set; deploy/README.md shows how each one was generated.
+#
+#   docker compose -f docker-compose.example.yml up -d
+#
+# This is the plain-compose version of docker-stack.example.yml (Docker Swarm). Differences:
+# - Plain `docker compose` on one host. No swarm networks, no `deploy:` blocks, no registry prefix: the upstream
+#   images are pulled from ghcr.io and the sandbox image is the one build.sh left in the local image store.
+# - The sandbox runner gets /dev/kvm directly through `devices:`. Compose can do that, swarm cannot, so the
+#   `sandbox` launcher service of the stack file (docker CLI + docker socket) is not needed here.
+# - Fewer comments on the limits; the README's Deploy table explains them. The values are the same.
+# - MinIO's 7-day expiry rule is added on every container start, without the check the stack file does first.
+#   We only started it once; on restarts this may add duplicate rules. Use the stack file's command if that matters.
+# - Only the api port is published, on 127.0.0.1:3112. LibreChat must be able to reach it (see README).
+#
+# All services except the sandbox runner use upstream code-interpreter at commit c7bf37d.
+
+name: code-interpreter
+x-redis: &redis
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD: CHANGE_ME
+x-limits: &limits
+  MAX_FILE_SIZE: "2147483648"
+  SANDBOX_RUN_MEMORY_LIMIT: "8589934592"
+  EXECUTION_MANIFEST_MAX_UPLOAD_BYTES: "2147483648"
+  EXECUTION_MANIFEST_MAX_OUTPUT_FILES: "2000"
+  EXECUTION_MANIFEST_MAX_REQUESTS: "30000"
+  JOB_TIMEOUT: "1800000"
+  SESSION_CACHE_TTL: "604800"
+  EGRESS_GATEWAY_MAX_FILE_BYTES: "2147483648"
+services:
+  api:
+    # LibreChat talks to this service (LIBRECHAT_CODE_BASEURL = http://<host>:3112/v1).
+    image: ghcr.io/librechat-ai/code-interpreter-api:sha-c7bf37d6977dffcccc687e29c0b1514036c24e63
+    restart: unless-stopped
+    ports: ["127.0.0.1:3112:3112"]
+    environment:
+      <<: [*redis, *limits]
+      CODEAPI_INTERNAL_SERVICE_TOKEN: CHANGE_ME
+      CODEAPI_BRIDGE_TOKEN: CHANGE_ME
+      CODEAPI_BRIDGE_AUTH_MODE: paired
+      CODEAPI_BRIDGE_DYNAMIC_WORKERS: "true"
+      LOCAL_MODE: "false"
+      CODEAPI_HARDENED_SANDBOX_MODE: "true"
+      CODEAPI_AUTH_PROVIDER: librechat-jwt
+      CODEAPI_JWT_ISSUER: librechat
+      CODEAPI_JWT_AUDIENCE: codeapi
+      CODEAPI_JWT_ALLOWED_ALGS: EdDSA
+      CODEAPI_JWT_SINGLE_TENANT_ID: legacy
+      # Public half of LibreChat's EdDSA signing key, as a JWKS document (one line of JSON). The kid must match
+      # CODEAPI_JWT_KID in LibreChat's environment.
+      CODEAPI_JWT_JWKS_JSON: 'CHANGE_ME'
+      CODEAPI_HTTP_JSON_LIMIT: 50mb
+      UPLOAD_MAX_REQUESTS: "1000"
+      DOWNLOAD_MAX_REQUESTS: "1000"
+      SERVICE_PORT: "3112"
+      SANDBOX_ENDPOINT: http://sandbox-runner:2000/api/v2
+      EGRESS_GATEWAY_URL: http://egress_gateway:3190
+      FILE_SERVER_URL: http://file_server:3000
+      TOOL_CALL_SERVER_URL: http://tool_call_server:3033
+    depends_on: [redis, tool_call_server]
+  service-worker:
+    image: ghcr.io/librechat-ai/code-interpreter-worker:sha-c7bf37d6977dffcccc687e29c0b1514036c24e63
+    restart: unless-stopped
+    environment:
+      <<: [*redis, *limits]
+      CODEAPI_INTERNAL_SERVICE_TOKEN: CHANGE_ME
+      CODEAPI_BRIDGE_TOKEN: CHANGE_ME
+      CODEAPI_BRIDGE_AUTH_MODE: paired
+      CODEAPI_BRIDGE_DYNAMIC_WORKERS: "true"
+      LOCAL_MODE: "false"
+      CODEAPI_HARDENED_SANDBOX_MODE: "true"
+      CODEAPI_AUTH_PROVIDER: librechat-jwt
+      CODEAPI_JWT_SINGLE_TENANT_ID: legacy
+      # Signs the per-execution manifest (base64 of the DER private key); the runner holds the public half.
+      CODEAPI_EXECUTION_MANIFEST_PRIVATE_KEY: CHANGE_ME
+      SANDBOX_ENDPOINT: http://sandbox-runner:2000/api/v2
+      EGRESS_GATEWAY_URL: http://egress_gateway:3190
+      PYTHON_CONCURRENCY: "2"
+      OTHER_CONCURRENCY: "4"
+      WORKER_HEALTH_PORT: "3113"
+    depends_on:
+      redis: {condition: service_started}
+      sandbox-runner: {condition: service_healthy}
+  egress_gateway:
+    # Startup patch, same as in docker-stack.example.yml: extra file extensions, allow all output file names,
+    # larger HTTP header limit. The greps make the container exit if a sed did not apply (another upstream version).
+    image: ghcr.io/librechat-ai/code-interpreter-egress-gateway:sha-c7bf37d6977dffcccc687e29c0b1514036c24e63
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - >-
+        sed -i "/^    '\.vbs',/a\    '.pcap', '.pcapng', '.cap', '.evtx', '.evt', '.etl', '.dmp', '.mem', '.raw', '.vmem', '.lime', '.e01', '.dd', '.img', '.bin', '.exe', '.dll', '.sys', '.elf', '.so', '.lnk', '.pf', '.db', '.sqlite', '.sqlite3', '.reg', '.dat', '.hve', '.yar', '.yara', '.rules', '.eml', '.msg', '.mbox', '.pst', '.ost', '.xz', '.zst', '.lz4', '.tgz', '.cab', '.msi', '.iso', '.vhd', '.vhdx', '.vmdk', '.apk', '.jar', '.pyc', '.plist', '.har', '.ndjson', '.ps', '.ioc', '.stix', '.misp'," /packages/code/src/protocol.ts &&
+        grep -q "'.pcapng'" /packages/code/src/protocol.ts &&
+        sed -i "/^export function isSupportedBridgeArtifactName/a\  return true; /* blueteam: allow all files */" /packages/code/src/protocol.ts &&
+        grep -q "blueteam: allow all files" /packages/code/src/protocol.ts &&
+        exec bun run --max-http-header-size=1048576 src/egress-gateway.ts
+    environment:
+      <<: [*redis, *limits]
+      CODEAPI_INTERNAL_SERVICE_TOKEN: CHANGE_ME
+      SERVICE_NAME: egress-gateway
+      CODEAPI_HARDENED_SANDBOX_MODE: "true"
+      CODEAPI_EGRESS_LEDGER_REQUIRED: "true"
+      CODEAPI_EGRESS_GRANT_SECRET: CHANGE_ME
+      EGRESS_GATEWAY_PORT: "3190"
+      EGRESS_GATEWAY_FILE_SERVER_URL: http://file_server:3000
+      EGRESS_GATEWAY_TOOL_CALL_SERVER_URL: http://tool_call_server:3033
+      EGRESS_GATEWAY_MAX_TOOL_CALL_BYTES: "1048576"
+    depends_on: [file_server, tool_call_server, redis]
+  tool_call_server:
+    image: ghcr.io/librechat-ai/code-interpreter-tool-call-server:sha-c7bf37d6977dffcccc687e29c0b1514036c24e63
+    restart: unless-stopped
+    environment:
+      <<: *redis
+      CODEAPI_INTERNAL_SERVICE_TOKEN: CHANGE_ME
+      TOOL_CALL_SERVER_PORT: "3033"
+      TOOL_CALL_REQUEST_TIMEOUT: "300000"
+      TOOL_CALL_SESSION_EXPIRY: "600"
+    depends_on: [redis]
+  sandbox-runner:
+    # The image build.sh produced: librechat-ai/code-interpreter-sandbox-runner:sha-c7bf37d-<suffix>.
+    # Replace <suffix> with the TAG_SUFFIX you passed to build.sh.
+    image: librechat-ai/code-interpreter-sandbox-runner:sha-c7bf37d-<suffix>
+    restart: unless-stopped
+    # User code runs in a microVM; the runner needs the host's KVM device. No launcher service is needed.
+    devices: ["/dev/kvm:/dev/kvm"]
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/sandbox-runner-healthcheck.sh"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 20s
+    environment:
+      KVM_ENABLED: "true"
+      LAUNCHER_PACKAGES_HOST: /disabled-host-packages
+      CODEAPI_HARDENED_SANDBOX_MODE: "true"
+      EGRESS_GATEWAY_URL: http://egress_gateway:3190
+      SANDBOX_EXECUTE_BODY_LIMIT: 50mb
+      SANDBOX_MAX_FILE_SIZE: "2147483648"
+      EGRESS_GATEWAY_MAX_FILE_BYTES: "2147483648"
+      SANDBOX_RLIMIT_FSIZE: "6144"
+      SANDBOX_MAX_OUTPUT_FILES: "2000"
+      SANDBOX_MAX_INPUT_FILES: "6000"
+      SANDBOX_PACKAGES_DIRECTORY: /pkgs
+      SANDBOX_LOG_LEVEL: INFO
+      SANDBOX_OUTPUT_MAX_SIZE: "262144"
+      SANDBOX_MAX_CONCURRENT_JOBS: "8"
+      SANDBOX_PER_JOB_UIDS: "true"
+      SANDBOX_JOB_UID_BASE: "200000"
+      SANDBOX_JOB_GID_BASE: "200000"
+      SANDBOX_WORKSPACE_REAPER_MAX_AGE_SECONDS: "3600"
+      SANDBOX_RUN_MEMORY_LIMIT: "8589934592"
+      SANDBOX_RUN_TIMEOUT: "1200000"
+      SANDBOX_RUN_CPU_TIME: "1200000"
+      SANDBOX_MAX_PROCESS_COUNT: "512"
+      SANDBOX_COMPILE_TIMEOUT: "30000"
+      LAUNCHER_VCPUS: "4"
+      LAUNCHER_RAM_MIB: "24576"                # microVM RAM: the 6 GB /tmp tmpfs plus up to 8 GiB per run
+      LAUNCHER_LOG_LEVEL: "3"
+      SANDBOX_ALLOWED_LOCAL_NETWORK_PORT: "3190"
+      SANDBOX_FORWARD_TARGET: egress_gateway:3190
+      SANDBOX_REQUIRE_EGRESS_MANIFEST: "true"
+      # Base64 of the DER public key that matches CODEAPI_EXECUTION_MANIFEST_PRIVATE_KEY on service-worker.
+      SANDBOX_EXECUTION_MANIFEST_PUBLIC_KEY: CHANGE_ME
+      SANDBOX_RUNNER_CLOCK_SKEW_LIVENESS_LIMIT_SECONDS: "10"
+      SANDBOX_RUNNER_HEALTHCHECK_TIMEOUT_SECONDS: "2"
+    depends_on:
+      egress_gateway: {condition: service_healthy}
+  file_server:
+    image: ghcr.io/librechat-ai/code-interpreter-file-server:sha-c7bf37d6977dffcccc687e29c0b1514036c24e63
+    restart: unless-stopped
+    environment:
+      <<: *redis
+      CODEAPI_INTERNAL_SERVICE_TOKEN: CHANGE_ME
+      MINIO_BUCKET: codeapi
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: "9000"
+      MINIO_USE_SSL: "false"
+      MINIO_ACCESS_KEY: codeapi
+      MINIO_SECRET_KEY: CHANGE_ME             # = MINIO_ROOT_PASSWORD below
+      FILE_SERVER_PORT: "3000"
+      SESSION_CACHE_TTL: "604800"
+      MAX_FILE_SIZE: "2147483648"
+    depends_on: [minio, redis]
+  redis:
+    image: valkey/valkey:9.1.1
+    restart: unless-stopped
+    # The password here must equal REDIS_PASSWORD in x-redis above.
+    command: ["valkey-server", "--requirepass", "CHANGE_ME", "--appendonly", "yes"]
+    volumes: [redis_data:/data]
+  minio:
+    # quay.io/minio/minio (upstream's compose) answered 401 on pull; this image works with the same commands.
+    image: chainguard/minio:latest
+    restart: unless-stopped
+    user: "0:0"
+    entrypoint: ["sh", "-c"]
+    command: ['(until mc alias set local http://127.0.0.1:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; do sleep 2; done; mc mb --ignore-existing local/codeapi >/dev/null; mc ilm rule add --expire-days 7 local/codeapi >/dev/null 2>&1) & exec minio server /data --console-address :9001']
+    environment:
+      MINIO_ROOT_USER: codeapi
+      MINIO_ROOT_PASSWORD: CHANGE_ME
+    volumes: [minio_data:/data]
+volumes:
+  redis_data:
+  minio_data:

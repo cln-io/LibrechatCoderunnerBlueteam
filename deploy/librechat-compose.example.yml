@@ -1,0 +1,97 @@
+# Example LibreChat v0.8.9 for the blue-team sandbox, with the two startup patches that let forensic files reach
+# the code interpreter. Values marked CHANGE_ME are yours to set; deploy/README.md explains each one.
+#
+#   docker compose -f librechat-compose.example.yml up -d      # then open http://localhost:3080
+#
+# Put librechat.yaml (see deploy/README.md) next to this file.
+#
+# VERSION-SPECIFIC: the startup command patches files inside the v0.8.9 image. The bundle file names
+# (chat-boot.DnLqksYT.js, data-service-DZxc8T99.js, data-service-W6Y-kRpX.mjs) and the patched strings are those of
+# librechat/librechat:v0.8.9. On another version the names or strings differ; each patch is followed by a grep, and
+# the container then exits with "client patch failed" or "mime patch failed" instead of starting half-patched.
+# Find the new file names with `grep -rl` for the strings below inside the image before changing the tag.
+#
+# Reaching the code API: this example joins the code-interpreter compose project's default network and uses
+# http://api:3112/v1. That network layout is NOT what we tested: in our run LibreChat ran on another machine and
+# reached the api's published port through an SSH port forward (LIBRECHAT_CODE_BASEURL pointed at the forwarded
+# port). Any URL from which the LibreChat container can reach the api's port 3112 works.
+
+name: librechat
+services:
+  librechat:
+    image: librechat/librechat:v0.8.9
+    restart: unless-stopped
+    ports: ["127.0.0.1:3080:3080"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3080"
+      MONGO_URI: mongodb://mongodb:27017/LibreChat
+      DOMAIN_CLIENT: http://localhost:3080
+      DOMAIN_SERVER: http://localhost:3080
+      NO_INDEX: "true"
+      SEARCH: "false"
+      # LibreChat's own secrets (see LibreChat's .env.example: CREDS_KEY 32 bytes hex, CREDS_IV 16 bytes hex).
+      CREDS_KEY: CHANGE_ME
+      CREDS_IV: CHANGE_ME
+      JWT_SECRET: CHANGE_ME
+      JWT_REFRESH_SECRET: CHANGE_ME
+      # Local accounts; set ALLOW_REGISTRATION to "false" after creating yours.
+      ALLOW_EMAIL_LOGIN: "true"
+      ALLOW_REGISTRATION: "true"
+      ALLOW_SOCIAL_LOGIN: "false"
+      ALLOW_SOCIAL_REGISTRATION: "false"
+      ALLOW_UNVERIFIED_EMAIL_LOGIN: "true"
+      ENDPOINTS: agents,custom
+      # API key of your OpenAI-compatible model endpoint, used as ${MODEL_API_KEY} in librechat.yaml.
+      MODEL_API_KEY: CHANGE_ME
+      # Code API (the code-interpreter api service) and the JWT LibreChat signs for it.
+      LIBRECHAT_CODE_BASEURL: http://api:3112/v1
+      CODEAPI_AUTH_PROVIDER: librechat-jwt
+      CODEAPI_JWT_ALGORITHM: EdDSA
+      CODEAPI_JWT_KID: codeapi-1                  # must equal the kid in CODEAPI_JWT_JWKS_JSON on the api
+      CODEAPI_JWT_PRIVATE_KEY_BASE64: CHANGE_ME   # base64 (one line) of the Ed25519 private key PEM
+      CODEAPI_JWT_ISSUER: librechat               # = CODEAPI_JWT_ISSUER on the api
+      CODEAPI_JWT_AUDIENCE: codeapi               # = CODEAPI_JWT_AUDIENCE on the api
+      CODEAPI_JWT_TTL_SECONDS: "300"
+      CODEAPI_JWT_SINGLE_TENANT_ID: legacy        # = CODEAPI_JWT_SINGLE_TENANT_ID on the api
+    volumes:
+      - ./librechat.yaml:/app/librechat.yaml:ro
+      - uploads:/app/uploads
+      - logs:/app/logs
+    # Patch 1 (browser): the client bundle maps file extensions to MIME types and refuses unknown ones with
+    #   "Unable to determine file type for: <name>". Adds forensic extensions as application/octet-stream and gz as
+    #   application/gzip. '7z' must stay quoted: a bare 7z: key breaks the bundle ("Invalid or unexpected token").
+    # Patch 2 (browser + server): the code-interpreter MIME allowlist does not contain application/octet-stream or
+    #   gzip, so "Upload to Code Environment" fails with
+    #   "Files of type application/octet-stream cannot be read by the code interpreter".
+    # Then the pre-compressed .gz copy of the bundle is regenerated and the stale .br copy removed, so the browser
+    # gets the patched file.
+    command:
+      - sh
+      - -c
+      - >-
+        f=/app/client/dist/assets/chat-boot.DnLqksYT.js;
+        grep -q "pcapng:" $$f || sed -i "s#zip:\`application/zip\`,#zip:\`application/zip\`,pcap:\`application/octet-stream\`,pcapng:\`application/octet-stream\`,cap:\`application/octet-stream\`,evtx:\`application/octet-stream\`,'7z':\`application/octet-stream\`,img:\`application/octet-stream\`,dd:\`application/octet-stream\`,raw:\`application/octet-stream\`,e01:\`application/octet-stream\`,mem:\`application/octet-stream\`,dmp:\`application/octet-stream\`,bin:\`application/octet-stream\`,exe:\`application/octet-stream\`,dll:\`application/octet-stream\`,gz:\`application/gzip\`,#" $$f;
+        grep -q "pcapng:" $$f || { echo "client patch failed"; exit 1; };
+        for g in $$f /app/packages/data-provider/dist/data-service-DZxc8T99.js /app/packages/data-provider/dist/data-service-W6Y-kRpX.mjs; do
+        grep -q "x-zip-compressed|octet-stream" $$g || sed -i "s#x-zip-compressed|typescript|sql#x-zip-compressed|octet-stream|gzip|x-gzip|typescript|sql#" $$g;
+        grep -q "x-zip-compressed|octet-stream" $$g || { echo "mime patch failed: $$g"; exit 1; }; done;
+        gzip -9c $$f > $$f.gz; rm -f $$f.br;
+        exec npm run backend
+    depends_on: [mongodb]
+    networks: [default, codeapi]
+  mongodb:
+    image: mongo:8
+    restart: unless-stopped
+    command: mongod --noauth     # reachable only on this project's network; no port is published
+    volumes: [mongo:/data/db]
+
+networks:
+  codeapi:
+    external: true
+    name: code-interpreter_default   # default network of the project in docker-compose.example.yml
+
+volumes:
+  uploads:
+  logs:
+  mongo:

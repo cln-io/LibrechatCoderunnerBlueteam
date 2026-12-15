@@ -130,6 +130,10 @@ the sandbox (needed when that host starts the runner with a `docker run` that ha
    tools, that `blueteam-tools` lists them and that uploads are in `/mnt/data`.
 5. Check: `blueteam-tools` in a chat; upload a pcap and run `zeek-pcap /mnt/data/x.pcap`; a plot still works.
 
+To try it on one machine, follow the [single-host quickstart](deploy/README.md): plain Docker Compose files for
+the code interpreter and for LibreChat, key generation, and the LibreChat settings that uploads need before they
+reach the sandbox.
+
 A complete example stack with every override below (limits, the gateway startup patch, the KVM launcher,
 the object store expiry) is in [`deploy/docker-stack.example.yml`](deploy/docker-stack.example.yml); set the
 `CHANGE_ME` values.
