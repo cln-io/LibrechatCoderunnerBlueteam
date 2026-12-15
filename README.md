@@ -11,6 +11,9 @@ The model in LibreChat runs these tools through the normal Code Interpreter ("Ru
 uploads. The other code-interpreter services and LibreChat itself stay upstream; only the sandbox runner image
 changes.
 
+Write-up of how and why it was built, with diagrams and the full tool list:
+[LibreChat with self-hosted models and an offline blue-team code sandbox](https://cln.io/blog/?p=2461).
+
 ## What changes compared to upstream
 
 All changes to upstream files are in [`blueteam/blueteam.patch`](blueteam/blueteam.patch):
