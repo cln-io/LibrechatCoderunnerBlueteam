@@ -225,6 +225,8 @@ domains); there is no malware in them.
 
 ## Licence
 
+This project is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`), the same as upstream.
+
 Upstream code-interpreter is licensed under the Apache License 2.0 (see its `LICENSE` and `NOTICE`, copyright
 ClickHouse, Inc.). `blueteam/blueteam.patch` modifies upstream files; the upstream parts it contains and the
 modified files it produces remain under Apache-2.0. Every tool installed into the image keeps its own licence
