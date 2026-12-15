@@ -89,7 +89,10 @@ services:
     # - 1st sed: adds the forensic extensions to the gateway's own allowlist (packages/code/src/protocol.ts);
     #   without it the gateway answers 403 and .pcap/.evtx/... outputs are gone in the next call.
     # - 2nd sed: isSupportedBridgeArtifactName() returns true, so files without a listed extension
-    #   (rotated logs such as app.log.1) are kept too. The runner side is in blueteam.patch.
+    #   (rotated logs such as app.log.1) are kept too. The runner side is in blueteam.patch. This only drops the
+    #   extension allowlist: the gateway's path checks (assertOutputFilenameAllowed: no absolute paths, no `..`,
+    #   canonical names, length and depth limits) run before it and stay in force. Leave the 2nd sed + grep out
+    #   if listed extensions are enough for you.
     # - grep: refuses to start if a sed did not apply (upstream changed the file): fail loudly, never drop files.
     # - bun: header limit 1 MiB (default 16 KiB); the egress grant header grows with the number of input files,
     #   HTTP 431 at about 70 files.
@@ -204,7 +207,7 @@ services:
       MINIO_PORT: "9000"
       MINIO_USE_SSL: "false"
       MINIO_ACCESS_KEY: codeapi
-      MINIO_SECRET_KEY: CHANGE_ME                                     # = MINIO_ROOT_PASSWORD below
+      MINIO_SECRET_KEY: CHANGE_ME                                     # = MINIO_ROOT_PASSWORD below (as upstream); better: a MinIO user limited to codeapi/*
       FILE_SERVER_PORT: "3000"
       SESSION_CACHE_TTL: "604800"
       MAX_FILE_SIZE: "2147483648"
@@ -228,6 +231,9 @@ services:
     volumes:
       - minio_data:/data
 
+# One internal network, as in upstream's compose. Sandboxed code itself has no network (only the forward to the
+# egress gateway port); the runner process is on this network like upstream's. To harden further, put redis,
+# minio, file_server and tool_call_server on a second, non-attachable network the runner is not attached to.
 networks:
   default:                                                            # fixed name + attachable: the launcher attaches the sandbox to it
     name: coderunner-internal
