@@ -169,6 +169,61 @@ The skill states the limits from the table above (8 GiB per call, 2000/6000 file
 of output); edit it if yours differ. Uploading a new zip creates a new skill: re-attach it in every agent that
 used the old one.
 
+## Tools
+
+Everything runs offline inside the sandbox. Usage lines for each tool are in [`blueteam/TOOLS.md`](blueteam/TOOLS.md)
+(printed in the sandbox by `blueteam-tools`).
+
+**PCAP / network**
+- tshark, capinfos, editcap, mergecap, text2pcap (Wireshark), tcpdump
+- Zeek (`zeek-pcap`, JSON logs), zeek-cut
+- Suricata with ET Open rules (`suricata-pcap`)
+- tcpflow, ngrep, chaosreader, nfdump, argus-client, p0f
+- ja4plus (JA4 / JA4S / JA4H / JA4X / JA4SSH / JA4T)
+- Python: scapy, dpkt, pyshark, dnslib, impacket
+
+**Malware / binary triage**
+- file, strings, xxd, hexyl, binwalk, upx, pev (readpe, pescan, peldd), osslsigncode
+- YARA and YARA-X with the YARA Forge rule set
+- capa (with rules and signatures), FLOSS, radare2, capstone (cstool)
+- ClamAV with baked signatures (`clamscan-bt`)
+- ssdeep, hashdeep, Python: pefile, lief, pyelftools, ppdeep, tlsh, python-magic, yara-python
+- Office / PDF / mail: oletools (olevba, oleid, rtfobj, mraptor), msoffcrypto-tool, pdfid, peepdf, qpdf, mutool,
+  exiftool, exiv2, extract_msg, mail-parser, ripmime, munpack
+- Installers: innoextract, msitools (msiextract), autoit-ripper
+- Speakeasy (Windows PE / shellcode emulation), Binary Refinery, GoReSym, dnfile / dncil (.NET)
+
+**Windows logs / artefacts**
+- Hayabusa, Chainsaw (with SigmaHQ rules), evtx_dump, evtxexport, python-evtx
+- RegRipper, regfexport, regipy, python-registry
+- libyal tools: esedbexport, lnkinfo, msiecfexport, olecfexport, vshadowinfo, fvdeinfo
+- Eric Zimmerman tools: MFTECmd, PECmd, AmcacheParser, AppCompatCacheParser, SrumECmd, SBECmd, JLECmd, LECmd,
+  RECmd, RBCmd, EvtxECmd
+- dissect (target-info, target-query, target-fs) on E01, raw, VMDK, VHD/VHDX, QCOW2 and collection archives
+
+**Disk / carving / containers**
+- The Sleuth Kit (mmls, fls, icat, tsk_recover, mactime), ewfinfo / ewfexport, PhotoRec / TestDisk, foremost,
+  scalpel, dc3dd, dcfldd
+- 7z, unar, cabextract, zstd, lz4, lzip, brotli, cpio, rpm2cpio, xz
+- qemu-img, vmdkinfo, vhdiinfo, qcowinfo, bdeinfo (BitLocker), luksdeinfo, fsapfsinfo, vslvminfo
+- readpst (PST / OST), unifiedlog_iterator (macOS / iOS unified logs), ausearch / aureport (Linux audit), zbarimg (QR)
+
+**Detection engineering / intel**
+- sigma-cli with pySigma (Splunk, Lucene / Elasticsearch and SQLite backends)
+- Trivy with an offline vulnerability DB (rootfs, fs, image, SBOM, secret scanning)
+- Reference data: CISA KEV, EPSS, MITRE ATT&CK, LOLBAS, LOLDrivers, HijackLibs, LOLRMM, GTFOBins, Tor exit nodes,
+  Public Suffix List, AWS / GCP IP ranges, DB-IP Lite city and ASN (`ref-data` shows the fetch dates)
+- Python: stix2, pymisp, mitreattack-python, iocextract, ioc-finder, tldextract, dnspython
+
+**Memory**
+- Volatility 3 (Windows symbol packs optional at build time)
+
+**Data / reporting**
+- DuckDB, polars, pandas, sqlite3, miller (mlr), jq, yq, xmlstarlet, ripgrep, graphviz
+- openssl, gpg, John the Ripper
+- pandoc, python-docx, openpyxl, matplotlib, networkx
+- steghide, stegseek, outguess
+
 ## Known limitations
 
 - Offline only. No VirusTotal, WHOIS or DNS; reference data and the Trivy DB are as old as the image.
