@@ -19,11 +19,11 @@ VOL_SYMBOLS=${BLUETEAM_VOL_SYMBOLS:-0}
 SURICATA_RULES=${BLUETEAM_SURICATA_RULES:-1}
 
 dl() {  # dl URL SHA256 OUT
-  curl -fsSL --retry 5 -o "$3" "$1"
+  curl -fsSL --retry 5 --retry-all-errors -o "$3" "$1"
   echo "$2  $3" | sha256sum -c - >/dev/null || { echo "SHA256 MISMATCH for $1" >&2; exit 1; }
 }
 dl512() {  # dl512 URL SHA512 OUT
-  curl -fsSL --retry 5 -o "$3" "$1"
+  curl -fsSL --retry 5 --retry-all-errors -o "$3" "$1"
   echo "$2  $3" | sha512sum -c - >/dev/null || { echo "SHA512 MISMATCH for $1" >&2; exit 1; }
 }
 
@@ -139,7 +139,7 @@ fi
 if [ "$VOL_SYMBOLS" = 1 ]; then
   mkdir -p "$BT/volatility3/symbols"
   for os in windows linux mac; do
-    curl -fsSL --retry 5 -o "$BT/volatility3/symbols/$os.zip" "https://downloads.volatilityfoundation.org/volatility3/symbols/$os.zip"
+    curl -fsSL --retry 5 --retry-all-errors -o "$BT/volatility3/symbols/$os.zip" "https://downloads.volatilityfoundation.org/volatility3/symbols/$os.zip"
   done
 fi
 
@@ -235,10 +235,10 @@ ez AppCompatCacheParser edd05745d3cb42d628a90ed6c04e2cfdf60df4fbf4ed749c07e6dc70
 ez SrumECmd             6ff9bbd99b29933eb37e06b6a74edd7f68cf4a8df49656d4c62792daed808d02
 ez SBECmd               b673a601601bb2d39579b104eccaa777b32e7c45f6d4f08aaf76137789b60df2
 ez JLECmd               cb36bda2bb2a254b2b886c4a31dfa481fec20ae41a68a5744a9522dedaef54cd
-ez LECmd                629efb8851444e1f027cf50fb4267adb58152d0ca0cef34f35d2a14fa078df92
+ez LECmd                78bf86bfbf0b6b995c9af703b5a3ecb9ec14b65a1748d9ba69225da3014cf477
 ez RECmd                415d9aa9256d57ac5fa227e4e36f9f71fc674f7fbfadc5ce42c896bbd9c2d631
 ez RBCmd                556acae3b192bddc4b320245112d3fa1c06492e6e9b23d1391b80347bf26bac5
-ez EvtxECmd             3a631f5466b5e9d8c4a75c1f967dd9429fd7b4e935bc6c3bdef3ba58b0fc9d20   # blueteam6 (file served 2026-12-14; 477 maps)
+ez EvtxECmd             8ca41f80c3eefe6170777a2f101c61825514abeb1786d295d5787d51dabfb8fa   # blueteam6 (file served 2026-12-14; 477 maps)
 
 # ---------------------------------------------------------------- small static binaries
 dl https://github.com/mandiant/GoReSym/releases/download/v3.4.1/GoReSym-linux.zip \
@@ -292,7 +292,7 @@ chmod 0755 "$BIN/trivy"
 if [ "$REF_DATA" = 1 ]; then
   R="$BT/ref"; mkdir -p "$R"; ym=$(date -u +%Y-%m)
   ref() {  # ref OUT URL
-    curl -fsSL --retry 5 -A "curl" -o "$R/$1" "$2" || { echo "ERROR: reference data $1 failed ($2)" >&2; exit 1; }
+    curl -fsSL --retry 5 --retry-all-errors -A "curl" -o "$R/$1" "$2" || { echo "ERROR: reference data $1 failed ($2)" >&2; exit 1; }
     [ -s "$R/$1" ] || { echo "ERROR: reference data $1 is empty" >&2; exit 1; }
     printf '%s\t%s\t%s\t%s\n' "$1" "$(date -u +%F)" "$(du -h "$R/$1" | cut -f1)" "$2" >> "$R/MANIFEST.txt"
   }

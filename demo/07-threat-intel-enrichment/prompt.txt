@@ -1,1 +1,1 @@
-Scan export + EDR alert. What is really urgent, and why? Top 5 fixes.
+Here is a vulnerability scan export and an EDR alert. Using your offline threat intel, tell me what is actually urgent and why, which ATT&CK techniques are in play, and rank the top 5 fixes. State the date of your reference data.
