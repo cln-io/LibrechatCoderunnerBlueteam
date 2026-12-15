@@ -259,6 +259,37 @@ vulnerability scan plus EDR alert to prioritise. Each folder has the input files
 `README.md` answer key and the generator in `src/`. All data is made up (documentation IP ranges, `.test`/`.example`
 domains); there is no malware in them.
 
+The screenshots below are real runs in LibreChat with the image built from this repo, each from the one-line
+prompt in the demo's `prompt.txt` (the last one used the longer prompt from that demo's README).
+
+The agent lists its own tools:
+
+![blueteam-tools inventory printed in the sandbox](demo/screenshots/00-blueteam-tools-inventory.png)
+
+**01 Network intrusion (PCAP)**: "Workstation looks hacked. What happened? Timeline, IOCs, next steps."
+
+![Decoding the implant's check-in out of the capture](demo/screenshots/01-network-intrusion-tools.png)
+![Timeline and IOCs from the capture](demo/screenshots/01-network-intrusion-answer.png)
+
+**02 Obfuscated script**: "Got this in an email attachment. Don't run it. Deobfuscate it."
+
+![Static deobfuscation of the script, layer by layer](demo/screenshots/02-js-dropper-tools.png)
+![What the script would do, and why this sample is inert](demo/screenshots/02-js-dropper-answer.png)
+
+**05 USB disk image**: "Recover deleted files and tell me what the user did, with a timeline."
+
+![Recovering deleted files from the NTFS image with Sleuth Kit](demo/screenshots/05-usb-insider-tools.png)
+![Deleted files, a hidden stream and a renamed PDF](demo/screenshots/05-usb-insider-answer.png)
+
+**06 Web server compromise (logs)**: "How did they get in, what did they do, when?"
+
+![Decoding the webshell commands from the access log](demo/screenshots/06-web-server-tools.png)
+![Entry path and timeline from three log files](demo/screenshots/06-web-server-answer.png)
+
+**07 Threat intel enrichment**: scan export joined offline against CISA KEV and EPSS.
+
+![Scan CVEs joined against KEV and EPSS: several CVSS 9.8 findings are not urgent](demo/screenshots/07-threat-intel-tools.png)
+
 ## Adding a tool
 
 - Debian package: add it to `blueteam/apt-packages.txt` (check it exists on trixie amd64).
