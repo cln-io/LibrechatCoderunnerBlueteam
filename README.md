@@ -68,7 +68,7 @@ of `blueteam/install-tools.sh`. A first build takes roughly 45 to 60 minutes on 
 hosts; rebuilds reuse cached layers. The result is a ~3 GB `docker save` tarball.
 
 ```bash
-./build.sh [TAG_SUFFIX]        # default suffix blueteam6; never reuse a tag
+./build.sh [TAG_SUFFIX]        # default suffix blueteam11; never reuse a tag
 ```
 
 `build.sh` fetches upstream at the pinned commit, applies the patch, builds the root disk, runs the jail test
@@ -87,7 +87,7 @@ tmux; Ubuntu/Debian/Amazon Linux 2023), syncs this folder, runs `run.sh` there i
 
 ```bash
 REMOTE_DIR=/srv/sandbox-build BUILDER=blueteam-sandbox SEND_HOST=https://send.example.org/ \
-  SSH_OPTS="-i ~/.ssh/builder" ./remote-build.sh user@host blueteam6
+  SSH_OPTS="-i ~/.ssh/builder" ./remote-build.sh user@host blueteam11
 ```
 
 - `NO_SEND=1` skips the upload; `FETCH_TARBALL=1` copies the tarball back instead.
@@ -109,8 +109,11 @@ the sandbox (needed when that host starts the runner with a `docker run` that ha
 
 ## Tests during the build
 
-- [`blueteam/smoke.sh`](blueteam/smoke.sh) runs over 60 checks: every tool starts and does one real thing
+- [`blueteam/smoke.sh`](blueteam/smoke.sh) runs over 100 checks: every tool starts and does one real thing
   (writes and reads a pcap, compiles the YARA rules, cracks a test hash, runs Zeek and Suricata on a pcap, ...).
+  Commands that `TOOLS.md` documents are run the way it documents them, on synthetic inputs (Windows artefacts
+  from `blueteam/smoke-gen-win.py`, a carving blob, shellcode, signed DLLs already in the image), so a wrong usage
+  line fails the build.
 - [`blueteam/jail-test.sh`](blueteam/jail-test.sh) runs it inside nsjail on the exact root disk that ships,
   with the argument list (seccomp policy, mounts, uid maps, rlimits) taken from upstream's own
   `api/src/nsjail.ts` `buildArgs()`. It fails if the policy no longer mentions the syscalls the shim works
@@ -193,7 +196,7 @@ Everything runs offline inside the sandbox. Usage lines for each tool are in [`b
 - tshark, capinfos, editcap, mergecap, text2pcap (Wireshark), tcpdump
 - Zeek (`zeek-pcap`, JSON logs), zeek-cut
 - Suricata with ET Open rules (`suricata-pcap`)
-- tcpflow, ngrep, chaosreader, nfdump, argus-client, p0f
+- tcpflow, ngrep, chaosreader, nfdump + nfpcapd, argus-client (reads Argus files made elsewhere), p0f
 - ja4plus (JA4 / JA4S / JA4H / JA4X / JA4SSH / JA4T)
 - Python: scapy, dpkt, pyshark, dnslib, impacket
 
@@ -206,19 +209,19 @@ Everything runs offline inside the sandbox. Usage lines for each tool are in [`b
 - Office / PDF / mail: oletools (olevba, oleid, rtfobj, mraptor), msoffcrypto-tool, pdfid, peepdf, qpdf, mutool,
   exiftool, exiv2, extract_msg, mail-parser, ripmime, munpack
 - Installers: innoextract, msitools (msiextract), autoit-ripper
-- Speakeasy (Windows PE / shellcode emulation), Binary Refinery, GoReSym, dnfile / dncil (.NET)
+- Speakeasy (Windows PE / shellcode emulation), Binary Refinery, redress and GoReSym (Go), dnfile / dncil (.NET)
 
 **Windows logs / artefacts**
 - Hayabusa, Chainsaw (with SigmaHQ rules), evtx_dump, evtxexport, python-evtx
 - RegRipper, regfexport, regipy, python-registry
 - libyal tools: esedbexport, lnkinfo, msiecfexport, olecfexport, vshadowinfo, fvdeinfo
-- Eric Zimmerman tools: MFTECmd, PECmd, AmcacheParser, AppCompatCacheParser, SrumECmd, SBECmd, JLECmd, LECmd,
-  RECmd, RBCmd, EvtxECmd
+- Eric Zimmerman tools: MFTECmd, PECmd, AmcacheParser, AppCompatCacheParser, SBECmd, JLECmd, LECmd,
+  RECmd, RBCmd, EvtxECmd; SRUM with dissect-sru (SrumECmd needs Windows and is not included)
 - dissect (target-info, target-query, target-fs) on E01, raw, VMDK, VHD/VHDX, QCOW2 and collection archives
 
 **Disk / carving / containers**
-- The Sleuth Kit (mmls, fls, icat, tsk_recover, mactime), ewfinfo / ewfexport, PhotoRec / TestDisk, foremost,
-  scalpel, dc3dd, dcfldd
+- The Sleuth Kit (mmls, fls, icat, tsk_recover, mactime, sorter; raw, split raw, E01, VMDK, VHD, VHDX), ewfinfo / ewfexport,
+  PhotoRec / TestDisk, foremost, scalpel, dc3dd, dcfldd
 - 7z, unar, cabextract, zstd, lz4, lzip, brotli, cpio, rpm2cpio, xz
 - qemu-img, vmdkinfo, vhdiinfo, qcowinfo, bdeinfo (BitLocker), luksdeinfo, fsapfsinfo, vslvminfo
 - readpst (PST / OST), unifiedlog_iterator (macOS / iOS unified logs), ausearch / aureport (Linux audit), zbarimg (QR)
@@ -231,21 +234,30 @@ Everything runs offline inside the sandbox. Usage lines for each tool are in [`b
 - Python: stix2, pymisp, mitreattack-python, iocextract, ioc-finder, tldextract, dnspython
 
 **Memory**
-- Volatility 3 (Windows symbol packs optional at build time)
+- Volatility 3 (no symbol tables by default: upload the ISF for the image, or build with `BLUETEAM_VOL_SYMBOLS=1`)
 
 **Data / reporting**
 - DuckDB, polars, pandas, sqlite3, miller (mlr), jq, yq, xmlstarlet, ripgrep, graphviz
-- openssl, gpg, John the Ripper
+- openssl, gpg (verify, inspect, symmetric decrypt), rnp (OpenPGP keys, encrypt / decrypt / sign without an agent),
+  John the Ripper (core: crypt(3) hashes)
 - pandoc, python-docx, openpyxl, matplotlib, networkx
 - steghide, stegseek, outguess
 
 ## Known limitations
 
 - Offline only. No VirusTotal, WHOIS or DNS; reference data and the Trivy DB are as old as the image.
-- Volatility 3 Windows symbol packs are not bundled by default (`BLUETEAM_VOL_SYMBOLS=1`); without them
-  Windows plugins fail on builds they cannot resolve offline.
+- Volatility 3 has no symbol tables by default (`BLUETEAM_VOL_SYMBOLS=1` adds the old public packs): without a
+  matching symbol file every windows.*/linux.*/mac.* plugin fails and only symbol-free plugins (banners) run.
+- No gpg-agent (the seccomp policy denies its AF_UNIX socket): gpg verifies, inspects and decrypts symmetric files;
+  secret-key work goes through rnp. Argus cannot turn a pcap into flows in the sandbox; `ra` reads uploaded files.
 - `ngrep`, `tcpdump`, `p0f` and friends only read files; there are no interfaces.
 - No mounting (FUSE, loop, nbd): disk images are read with dissect, Sleuth Kit and the libyal tools.
+- Debian's libewf exports its own old libbfio, which crashed the Sleuth Kit on E01. The build links libewf first into
+  every Sleuth Kit binary (`patchelf --add-needed`), so E01 works however the tool is called (PATH, full path, sorter).
+- Carving: scalpel's shipped rules give exact sizes for png and for JFIF jpg without an embedded thumbnail (with one, the
+  jpg is cut at the thumbnail's end); a pdf ends right after its first `%%EOF`, so a trailing newline is lost and the hash
+  differs; Exif jpg and gif may carry trailing bytes; pst/ost have no end marker. foremost does not carve Word files as
+  `doc` (only as `ole`, size not exact). PhotoRec gives exact sizes for most types (a tif came out padded).
 - No ptrace (gdb, strace) and no sockets, by the seccomp policy.
 - Output per call is capped by `SANDBOX_OUTPUT_MAX_SIZE`; printing more kills the call.
 - File counts: above `SANDBOX_MAX_INPUT_FILES` files in a session, every later call is rejected and the user has
@@ -319,7 +331,7 @@ The agent lists its own tools:
 | `blueteam/apt-packages.txt` | Debian 13 packages |
 | `blueteam/requirements.in`, `constraints.txt`, `upstream-packages.in`, `requirements.lock`, `lock.sh` | Python packages and the lock |
 | `blueteam/jailshim.c`, `blueteam/scapy-patch.py` | workarounds for the seccomp policy (see above) |
-| `blueteam/smoke.sh`, `blueteam/jail-test.sh` | build-time tests |
+| `blueteam/smoke.sh`, `blueteam/smoke-gen-win.py`, `blueteam/jail-test.sh` | build-time tests (the generator writes synthetic Windows artefacts) |
 | `blueteam/TOOLS.md` | tool index, baked into the image |
 | `blueteam/skill/SKILL.md` | LibreChat skill |
 | `blueteam/blueteam5-research.md` | tool evaluation that informed later additions |

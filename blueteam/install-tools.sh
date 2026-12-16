@@ -57,7 +57,7 @@ dl https://github.com/mikefarah/yq/releases/download/v4.54.3/yq_linux_amd64 \
    129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973 yq
 install -m0755 yq "$BIN/yq"
 
-# Hayabusa: the release zip carries its own rules/ and config/; it finds them relative to cwd.
+# Hayabusa: the release zip carries its own rules/ and config/; it finds them next to its binary.
 dl https://github.com/Yamato-Security/hayabusa/releases/download/v4.5.2/hayabusa-4.5.2-lin-x64-musl.zip \
    cc9c2e6fd45157f471ba5b79863f0e1981457ee965b1ce99273d46bf88b01274 hayabusa.zip
 mkdir -p /usr/local/lib/hayabusa && unzip -q hayabusa.zip -d /usr/local/lib/hayabusa
@@ -65,9 +65,22 @@ hb=$(find /usr/local/lib/hayabusa -maxdepth 1 -type f -name 'hayabusa*' ! -name 
 mv "$hb" /usr/local/lib/hayabusa/hayabusa && chmod 0755 /usr/local/lib/hayabusa/hayabusa
 cat > "$BIN/hayabusa" <<'EOF'
 #!/bin/sh
-# Hayabusa looks for ./rules and ./config: run it from its own directory. Give ABSOLUTE paths
-# (e.g. -d /mnt/data/logs -o /mnt/data/timeline.csv).
-cd /usr/local/lib/hayabusa && exec ./hayabusa "$@"
+# Hayabusa 4.5.2. It finds rules/ and config/ next to its binary, so relative paths work too.
+#   hayabusa dfir-timeline -d /mnt/data/logs -o /mnt/data/timeline.csv   (-t json|jsonl for JSON; hayabusa help)
+# blueteam8: v4 merged csv-timeline and json-timeline into dfir-timeline; the old names still work here.
+# The scan wizard panics without a terminal, and the sandbox never has one ("not a terminal", rc=101):
+# add -w (--no-wizard) to the two commands that have the wizard, unless given (clap rejects it twice).
+H=/usr/local/lib/hayabusa/hayabusa
+case "$1" in
+  csv-timeline)  shift; set -- dfir-timeline "$@";;
+  json-timeline) shift; set -- dfir-timeline -t json "$@";;
+esac
+case "$1" in
+  dfir-timeline|pivot-keywords-list)
+    for a in "$@"; do case "$a" in --no-wizard|--help) exec "$H" "$@";; --*) ;; -*w*|-*h*) exec "$H" "$@";; esac; done
+    c=$1; shift; exec "$H" "$c" -w "$@";;
+esac
+exec "$H" "$@"
 EOF
 chmod 0755 "$BIN/hayabusa"
 
@@ -162,6 +175,72 @@ mv /etc/john /etc/john.bt-off
 mv /etc/john.bt-off /etc/john; rm -rf "$jt"
 [ "$ok" = 1 ] || { echo "ERROR: patched john does not work without /etc/john"; exit 1; }
 
+# ---------------------------------------------------------------- sleuthkit: E01 fix (blueteam8, linkage since blueteam9)
+# TSK on E01 segfaulted (rc 139). Debian libewf2 20140816 bundles and EXPORTS an old libbfio; mmls/fls/img_stat NEED the
+# system libbfio.so.1 directly (and libvmdk via libtsk), so libewf's internal libbfio calls bind to the newer copies
+# (different structs). blueteam8 preloaded libewf from wrappers in /usr/local/bin, but /usr/bin/mmls by full path, sorter
+# (BIN_DIR="/usr/bin") and subprocess calls with an absolute path still crashed. blueteam9 fixes the binaries themselves:
+# libewf.so.2 becomes their FIRST DT_NEEDED entry (patchelf inserts at the top), so it is loaded before libbfio and its
+# own copy wins, exactly like the preload. Checked in nsjail 2026-12-16 on copies patched the same way: /path/mmls,
+# Python subprocess with an absolute path, sorter, tsk_recover, caller's LD_PRELOAD, E01 and raw all OK.
+EWF=/usr/lib/x86_64-linux-gnu/libewf.so.2
+[ "$(nm -D --defined-only "$EWF" | grep -c ' libbfio_')" -gt 0 ] || echo "NOTE: libewf no longer exports libbfio; TSK patch may be unnecessary"
+apt-get install -y --no-install-recommends patchelf
+n=0
+for f in /usr/bin/* /usr/sbin/*; do
+  [ -f "$f" ] && [ ! -L "$f" ] || continue
+  objdump -p "$f" 2>/dev/null | grep -q 'NEEDED.*libtsk' || continue
+  objdump -p "$f" | grep -q 'NEEDED.*libewf' && [ "$(objdump -p "$f" | awk '/NEEDED/{print $2; exit}')" = libewf.so.2 ] \
+    || patchelf --add-needed libewf.so.2 "$f"
+  [ "$(objdump -p "$f" | awk '/NEEDED/{print $2; exit}')" = libewf.so.2 ] || { echo "ERROR: libewf is not the first NEEDED of $f" >&2; exit 1; }
+  n=$((n+1))
+done
+for f in mmls fls icat img_stat tsk_recover; do
+  [ "$(objdump -p /usr/bin/$f | awk '/NEEDED/{print $2; exit}')" = libewf.so.2 ] || { echo "ERROR: /usr/bin/$f not patched" >&2; exit 1; }
+done
+[ "$n" -ge 20 ] || { echo "ERROR: only $n TSK binaries patched" >&2; exit 1; }
+apt-get purge -y patchelf
+echo "sleuthkit: libewf linked first in $n binaries"
+
+# ---------------------------------------------------------------- foremost / scalpel: default configs under /usr
+# Both read their default config from /etc, which the jail does not have (blueteam7: "foremost: /etc/foremost.conf:
+# No such file or directory", scalpel "Couldn't open configuration file: /etc/scalpel/scalpel.conf"). Ship configs in
+# $BT and add -c unless the caller gives one. foremost must not get -c twice: it then reads the first config as an image.
+[ -s /etc/foremost.conf ] || { echo "ERROR: /etc/foremost.conf missing after apt install" >&2; exit 1; }
+mkdir -p "$BT/foremost" "$BT/scalpel"
+# Debian's foremost.conf has every line commented out: foremost then carves all its built-in types (or -t jpg,pdf,...).
+cp /etc/foremost.conf "$BT/foremost/foremost.conf"
+# Debian's scalpel.conf also has every line commented out, and scalpel then carves nothing. blueteam9 rules, checked in
+# the jail 2026-12-16 on generated files: forward search = first footer after the header (exact size), REVERSE = last
+# footer within max-size (complete file, may carry trailing bytes). png and JFIF jpg: exact, except a JFIF jpg with an
+# embedded Exif thumbnail, which is cut at the thumbnail's FFD9 (blueteam9 audit). pdf ends right after its first %%EOF: a
+# trailing newline is lost (hash differs) and a pdf with incremental updates is cut short. A footer "%%EOF?" (wildcard)
+# keeps one byte more (exact for "%%EOF\n", +1 byte without EOL, -1 with CRLF) and "%%EOF\x0a" overruns pdfs without EOL
+# (blueteam10 probe): no rule is exact for every pdf, so the plain footer stays. Exif jpg and gif use REVERSE: a forward
+# search stops at an embedded thumbnail's FFD9 / at a 00 3B inside the image data. pst/ost (PST "SM", OST "SO" at offset 8)
+# have no end marker: chunk of max-size or to the end of the image. No bmp/tif (no end marker: use foremost for bmp).
+# zip/exe: use foremost (it parses them).
+cat > "$BT/scalpel/scalpel.conf" <<'EOF'
+# blueteam scalpel.conf: ext  case-sensitive  max-size  header  [footer]  [REVERSE|NEXT]   (own config: scalpel -c FILE)
+gif	y	2000000		\x47\x49\x46\x38\x37\x61	\x00\x3b	REVERSE
+gif	y	2000000		\x47\x49\x46\x38\x39\x61	\x00\x3b	REVERSE
+jpg	y	20000000	\xff\xd8\xff???JFIF		\xff\xd9
+jpg	y	10000000	\xff\xd8\xff???Exif		\xff\xd9	REVERSE
+png	y	20000000	\x89PNG\x0d\x0a\x1a\x0a	IEND\xaeB\x60\x82
+pdf	y	20000000	%PDF-	%%EOF
+pst	y	500000000	!BDN????SM
+ost	y	500000000	!BDN????SO
+EOF
+for t in foremost scalpel; do
+  cat > "$BIN/$t" <<EOF
+#!/bin/sh
+# $t with the config $BT/$t/$t.conf (the jail has no /etc). Your own -c FILE replaces it.
+for a in "\$@"; do case "\$a" in -c|-c?*) exec /usr/bin/$t "\$@";; esac; done
+exec /usr/bin/$t -c $BT/$t/$t.conf "\$@"
+EOF
+  chmod 0755 "$BIN/$t"
+done
+
 # ================================================================ blueteam5 additions
 # ---------------------------------------------------------------- Zeek 9.0 LTS (pcap -> structured logs)
 # Not in Debian 13. The upstream package installs to /opt/zeek, which the jail does not mount, so
@@ -232,19 +311,30 @@ ez MFTECmd              71449ed16c9c5c048a64f77f53535056fdfa660077be34b1305cce0c
 ez PECmd                d5a7c0bfb45c854076829bbb11ad73eb68cf977328ffad64b833aeacdcec50ea
 ez AmcacheParser        4ef9cbc349f86d9e7931bf009d9095f9fc369b00acdc87b5b8df32133fd79c8f
 ez AppCompatCacheParser edd05745d3cb42d628a90ed6c04e2cfdf60df4fbf4ed749c07e6dc7039e647e1
-ez SrumECmd             6ff9bbd99b29933eb37e06b6a74edd7f68cf4a8df49656d4c62792daed808d02
 ez SBECmd               b673a601601bb2d39579b104eccaa777b32e7c45f6d4f08aaf76137789b60df2
 ez JLECmd               cb36bda2bb2a254b2b886c4a31dfa481fec20ae41a68a5744a9522dedaef54cd
 ez LECmd                78bf86bfbf0b6b995c9af703b5a3ecb9ec14b65a1748d9ba69225da3014cf477
 ez RECmd                415d9aa9256d57ac5fa227e4e36f9f71fc674f7fbfadc5ce42c896bbd9c2d631
 ez RBCmd                556acae3b192bddc4b320245112d3fa1c06492e6e9b23d1391b80347bf26bac5
 ez EvtxECmd             8ca41f80c3eefe6170777a2f101c61825514abeb1786d295d5787d51dabfb8fa   # blueteam6 (file served 2026-12-14; 477 maps)
+# SrumECmd: REMOVED in blueteam8. It exits before reading input on Linux ("Non-Windows platforms not supported due to
+# the need to load ESE specific Windows libraries"): it needs esent.dll. SRUM is read with dissect-sru (pip, dissect).
+# Its smoke check uses the public SRUDB.dat test file of dissect.target (same AGPL-3.0 project as the dissect packages
+# already in the image), 52 KB gzipped, kept in the image.
+dl https://media.githubusercontent.com/media/fox-it/dissect.target/b2dd08cbd16304626b8e54cb7e63319c2fe1250e/tests/_data/plugins/os/windows/sru/SRUDB.dat \
+   cabe0aecd27b751e03aed4c226615059736657e2b554b476220d60c8245a7adc SRUDB.dat
+mkdir -p "$BT/test" && gzip -9nc SRUDB.dat > "$BT/test/SRUDB.dat.gz"
 
 # ---------------------------------------------------------------- small static binaries
 dl https://github.com/mandiant/GoReSym/releases/download/v3.4.1/GoReSym-linux.zip \
    a557124857f95a589f8ce3525119c2d18c7c7fc7c4225c92ff94e3effb38748d goresym.zip
 mkdir -p goresym && unzip -q -o goresym.zip -d goresym
 install -m0755 "$(find goresym -type f -iname 'GoReSym*' ! -name '*.zip' | head -1)" "$BIN/GoReSym"
+# blueteam8: GoReSym 3.4.1 cannot parse Go 1.27 pclntab ("no valid pclntab found") and the repo was archived on
+# 2026-12-02, so no fix will come. redress (gore library) supports Go 1.27/1.28. GoReSym stays for older Go.
+dl https://github.com/goretk/redress/releases/download/v1.2.108/redress-v1.2.108-linux-amd64.tar.gz \
+   c6ac099bbf7a4fa1a0013c57345a033b2ac49e076bddeed21d9b455900aa3661 redress.tgz
+mkdir -p redress && tar xzf redress.tgz -C redress && install -m0755 "$(find redress -type f -name redress | head -1)" "$BIN/redress"
 
 dl https://github.com/mandiant/macos-UnifiedLogs/releases/download/v0.7.0/unifiedlog_iterator-v0.7.0-x86_64-unknown-linux-musl.tar.gz \
    c1fea0f142850ac05e0faf66f3d69aca848793bc121e972238fb1927daf31004 ul.tgz
@@ -322,6 +412,51 @@ exec cat $R/MANIFEST.txt
 EOF
   chmod 0755 "$BIN/ref-data"
 fi
+
+# ---------------------------------------------------------------- OpenSSL config + CA bundle under /usr
+# Debian's /usr/lib/ssl/{openssl.cnf,cert.pem,certs} are links into /etc/ssl, which the jail does not have (blueteam7:
+# `openssl req` "Can't open /usr/lib/ssl/openssl.cnf"; osslsigncode verify "Use the -CAfile option"). Make them real:
+# Debian's openssl.cnf (it has no .include) and one CA bundle = Debian's Mozilla bundle + code-signing and
+# time-stamping roots, which Mozilla does not carry (Microsoft for Windows binaries, Sectigo for e.g. the EZ Tools).
+[ -s /etc/ssl/openssl.cnf ] && ! grep -q '^[[:space:]]*\.include' /etc/ssl/openssl.cnf \
+  || { echo "ERROR: /etc/ssl/openssl.cnf missing or uses .include: recheck the copy" >&2; exit 1; }
+[ -s /etc/ssl/certs/ca-certificates.crt ] || { echo "ERROR: /etc/ssl/certs/ca-certificates.crt missing (ca-certificates)" >&2; exit 1; }
+mkdir -p "$BT/ca"; : > "$BT/ca/codesign-roots.pem"
+while read -r sha url; do   # DER certificates, hashes of the files served on 2026-12-16
+  dl "$url" "$sha" root.crt && openssl x509 -inform DER -in root.crt >> "$BT/ca/codesign-roots.pem"
+done <<'EOF'
+885de64c340e3ea70658f01e1145f957fcda27aabeea1ab9faa9fdb0102d4077 https://www.microsoft.com/pki/certs/MicrosoftRootCert.crt
+df545bf919a2439c36983b54cdfc903dfa4f37d3996d8d84b4c31eec6f3c163e https://www.microsoft.com/pki/certs/MicRooCerAut_2010-06-23.crt
+847df6a78497943f27fc72eb93f9a637320a02b561d0a91b09e87a7807ed7c61 https://www.microsoft.com/pki/certs/MicRooCerAut2011_2011_03_22.crt
+5367f20c7ade0e2bca790915056d086b720c33c1fa2a2661acf787e3292e1270 https://www.microsoft.com/pkiops/certs/microsoft%20identity%20verification%20root%20certificate%20authority%202020.crt
+7e76260ae69a55d3f060b0fd18b2a8c01443c87b60791030c9fa0b0585101a38 http://crt.sectigo.com/SectigoPublicCodeSigningRootR46.crt
+4941b001b8a97e961b7817c9d9e960ec4b056bfc915a8c1aabf6ef6b3ac046a5 http://crt.sectigo.com/SectigoPublicTimeStampingRootR46.crt
+EOF
+[ "$(grep -c 'BEGIN CERTIFICATE' "$BT/ca/codesign-roots.pem")" = 6 ] || { echo "ERROR: code-signing roots incomplete" >&2; exit 1; }
+cat /etc/ssl/certs/ca-certificates.crt "$BT/ca/codesign-roots.pem" > "$BT/ca/ca-bundle.crt"
+rm -f /usr/lib/ssl/openssl.cnf /usr/lib/ssl/cert.pem /usr/lib/ssl/certs
+cp /etc/ssl/openssl.cnf /usr/lib/ssl/openssl.cnf
+mkdir -p /usr/lib/ssl/certs
+ln -s "$BT/ca/ca-bundle.crt" /usr/lib/ssl/certs/ca-certificates.crt
+ln -s certs/ca-certificates.crt /usr/lib/ssl/cert.pem
+# osslsigncode verify, offline: -CAfile alone is not enough. Without -TSA-CAfile the timestamp is not checked and the chain
+# is checked at today's date, so every signer certificate that has since expired gives "Failed"; and without -ignore-crl
+# it fetches the CRL distribution points ("Temporary failure in name resolution") and fails. Checked in the jail 2026-12-16.
+cat > "$BIN/osslsigncode" <<EOF
+#!/bin/sh
+# osslsigncode. verify trusts $BT/ca/ca-bundle.crt (Mozilla + Microsoft + Sectigo roots) unless you give -CAfile /
+# -TSA-CAfile, and skips revocation (no network) unless you give -CRLfile / -TSA-CRLfile.
+if [ "\$1" = verify ]; then
+  shift; ca=; tsa=; crl=
+  for a in "\$@"; do case "\$a" in -CAfile) ca=1;; -TSA-CAfile) tsa=1;; -CRLfile|-TSA-CRLfile|-ignore-crl) crl=1;; esac; done
+  [ -n "\$crl" ] || set -- -ignore-crl "\$@"
+  [ -n "\$tsa" ] || set -- -TSA-CAfile $BT/ca/ca-bundle.crt "\$@"
+  [ -n "\$ca" ] || set -- -CAfile $BT/ca/ca-bundle.crt "\$@"
+  set -- verify "\$@"
+fi
+exec /usr/bin/osslsigncode "\$@"
+EOF
+chmod 0755 "$BIN/osslsigncode"
 
 # ---------------------------------------------------------------- tool index for the model
 install -m0644 "$here/TOOLS.md" "$BT/TOOLS.md"

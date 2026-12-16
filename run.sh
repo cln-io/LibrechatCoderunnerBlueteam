@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Entry point ON THE BUILDER. Everything it needs is in this folder (/srv/librechat_sandbox).
 #
-#   ./run.sh [TAG_SUFFIX]      build + test + upload to Send, in tmux session 'sandbox' (default suffix blueteam6)
+#   ./run.sh [TAG_SUFFIX]      build + test + upload to Send, in tmux session 'sandbox' (default suffix blueteam11)
 #   ./run.sh --fg [SUFFIX]     same, in the foreground
 #   ./run.sh --status          running / exit code, last log lines, Send details (URL hidden)
 #   ./run.sh --log             follow the log (Ctrl-C stops following only)
@@ -37,7 +37,7 @@ if [ "${1:-}" != --fg ]; then
   exit 0
 fi
 shift
-suffix=${1:-blueteam6}
+suffix=${1:-blueteam11}
 
 if [ -f run.env ]; then set -a; . ./run.env; set +a; fi
 if [ "${NO_SEND:-0}" != 1 ] && [ -z "${SEND_HOST:-}" ]; then

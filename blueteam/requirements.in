@@ -68,6 +68,14 @@ dissect.fve>=4.7.dev2,<5
 flow.record>=3.22.dev10
 speakeasy-emulator
 binary-refinery
+# blueteam8: optional Binary Refinery dependencies (units zstd, recode/email, xtdmp, xlxtr, xtone, deserialize)
+pyzstd
+chardet
+minidump==0.0.24
+pyxlsb2
+xlrd2
+pyonenote
+javaobj-py3
 dnfile
 dncil
 pysigma-backend-sqlite

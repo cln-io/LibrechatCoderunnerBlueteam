@@ -12,7 +12,8 @@
 #    kills bpf. So the policy is now taken from nsjail.ts itself. (Velociraptor was dropped rather than touch the policy.)
 #
 # build.sh starts this in a --privileged container of the rootfs stage image (root disk tree in /sandbox-rootfs),
-# with smoke.sh mounted at /smoke.sh. The root disk becomes / by pivot_root: a chroot cannot create user namespaces.
+# with smoke.sh mounted at /smoke.sh and its input generator at /smoke-gen-win.py (blueteam8). The root disk becomes /
+# by pivot_root: a chroot cannot create user namespaces.
 # Differences from a real deployment that remain: no cgroup limits (memory, pids), file-size and process rlimits set to the
 # deployed values by hand (a deployment sets them by environment), a long time limit, and no krun microVM around the jail.
 set -e
@@ -20,7 +21,7 @@ R=${1:-/sandbox-rootfs}
 mount --make-rprivate /
 mkdir -p /r && mount --rbind "$R" /r
 mount -t proc proc /r/proc; mount --rbind /dev /r/dev; mount -t tmpfs tmpfs /r/tmp
-mkdir -p /r/tmp/jd && cp /smoke.sh /r/tmp/jd/smoke.sh && chmod -R 777 /r/tmp/jd
+mkdir -p /r/tmp/jd && cp /smoke.sh /smoke-gen-win.py /r/tmp/jd/ && chmod -R 777 /r/tmp/jd
 PKG=$(ls -d /r/pkgs/python/* | head -1 | sed 's#^/r##')
 cat > /r/tmp/jail.ts <<TS
 import { buildArgs } from '/sandbox_api/src/nsjail';

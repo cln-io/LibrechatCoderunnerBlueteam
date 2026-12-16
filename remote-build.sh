@@ -11,7 +11,7 @@
 #   BUILDER (buildx builder name), BLUETEAM_VOL_SYMBOLS / BLUETEAM_CLAMAV_DB / BLUETEAM_SURICATA_RULES (see build.sh).
 set -euo pipefail
 host=${1:?usage: remote-build.sh user@host [TAG_SUFFIX]}
-suffix=${2:-blueteam6}
+suffix=${2:-blueteam11}
 here=$(cd "$(dirname "$0")" && pwd)
 RD=${REMOTE_DIR:-/srv/librechat_sandbox}
 ssh_opts=(-o ServerAliveInterval=30 -o StrictHostKeyChecking=accept-new ${SSH_OPTS:-})

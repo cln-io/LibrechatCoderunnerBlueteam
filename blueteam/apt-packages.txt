@@ -95,6 +95,8 @@ diffutils
 patch
 openssl
 gnupg
+# blueteam8: OpenPGP secret-key work without gpg-agent (the policy denies the agent's AF_UNIX socket)
+rnp
 
 # --- blueteam5: virtual disks / encrypted volumes (info + export tools only: no FUSE mounts in the sandbox)
 qemu-utils

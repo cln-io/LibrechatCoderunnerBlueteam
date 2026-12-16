@@ -4,7 +4,7 @@
 # LibreChat-AI/code-interpreter at the pinned commit, applies blueteam/blueteam.patch, builds,
 # smoke-tests the exact rootfs, builds the final image, writes out/<image>.tar.gz + .sha256.
 #
-#   ./build.sh [TAG_SUFFIX]                    default suffix: blueteam6
+#   ./build.sh [TAG_SUFFIX]                    default suffix: blueteam11
 #   BLUETEAM_VOL_SYMBOLS=1 ./build.sh          + volatility3 symbol packs (~1 GB more)
 #   BLUETEAM_CLAMAV_DB=0   ./build.sh          no ClamAV signatures
 #   BLUETEAM_SURICATA_RULES=0 ./build.sh       no ET Open rules
@@ -14,7 +14,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 kit="$here/blueteam"
 SHA=c7bf37d6977dffcccc687e29c0b1514036c24e63          # upstream v1.11.0
 UPSTREAM_URL=https://github.com/LibreChat-AI/code-interpreter.git
-SUFFIX=${1:-blueteam6}
+SUFFIX=${1:-blueteam11}
 IMG=librechat-ai/code-interpreter-sandbox-runner:sha-${SHA:0:7}-$SUFFIX
 OUT=${OUT:-$here/out}
 
@@ -58,8 +58,8 @@ echo "== [1/3] rootfs stage (for the smoke test)  $(date -u +%T)"
 echo "== [2/3] smoke test INSIDE the jail (nsjail args + seccomp policy from the shipped nsjail.ts), on the rootfs that becomes the VM disk  $(date -u +%T)"
 # Every tool must work with only /usr, /pkgs and /tmp, no /etc, under upstream's seccomp policy: see blueteam/jail-test.sh.
 # timeout: a tool that hangs in the jail (as .NET did) must fail the build, not block it.
-timeout 1700 "${D[@]}" run --rm --privileged -v "$kit/smoke.sh:/smoke.sh:ro" -v "$kit/jail-test.sh:/jail-test.sh:ro" \
-  "$IMG-rootfs" sh /jail-test.sh /sandbox-rootfs \
+timeout 1700 "${D[@]}" run --rm --privileged -v "$kit/smoke.sh:/smoke.sh:ro" -v "$kit/smoke-gen-win.py:/smoke-gen-win.py:ro" \
+  -v "$kit/jail-test.sh:/jail-test.sh:ro" "$IMG-rootfs" sh /jail-test.sh /sandbox-rootfs \
   || { echo "SMOKE TEST FAILED: fix blueteam/, rerun (layers are cached). Final image NOT built." >&2; exit 1; }
 
 echo "== [3/3] final image $IMG  $(date -u +%T)"

@@ -153,7 +153,7 @@ services:
         --health-cmd /usr/local/bin/sandbox-runner-healthcheck.sh
         --health-interval 5s --health-timeout 3s --health-retries 60 --health-start-period 20s
         $$(env | grep -E '^(KVM_|LAUNCHER_|SANDBOX_|CODEAPI_|EGRESS_)' | cut -d= -f1 | sed 's/^/-e /')
-        registry.example.internal/librechat-ai/code-interpreter-sandbox-runner:sha-c7bf37d-blueteam6 & c=$$!;
+        registry.example.internal/librechat-ai/code-interpreter-sandbox-runner:sha-c7bf37d-blueteam11 & c=$$!;
         wait $$c; s=$$?;
         if [ -n "$$t" ]; then wait $$c; s=$$?; fi;
         exit $$s

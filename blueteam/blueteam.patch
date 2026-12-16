@@ -1,5 +1,5 @@
 diff --git a/api/Dockerfile b/api/Dockerfile
-index c065c4a..a1aa5f6 100644
+index c065c4a..382a08d 100644
 --- a/api/Dockerfile
 +++ b/api/Dockerfile
 @@ -44,6 +44,11 @@ RUN gcc -shared -fPIC -O2 -Wall -Wextra -Werror -I/usr/local/include/node -o /us
@@ -104,7 +104,7 @@ index b9f7ce6..28cd838 100644
  # Seccomp policy is passed via CLI --seccomp_string in nsjail.ts
  # to avoid protobuf multi-line seccomp_string concatenation issues.
 diff --git a/api/src/entrypoint.sh b/api/src/entrypoint.sh
-index a3e9af3..23da1f6 100755
+index a3e9af3..3426bfa 100755
 --- a/api/src/entrypoint.sh
 +++ b/api/src/entrypoint.sh
 @@ -31,8 +31,11 @@ NSJAIL_CONFIG_SOURCE="${NSJAIL_CONFIG:-/sandbox_api/config/sandbox.cfg}"
@@ -122,7 +122,7 @@ index a3e9af3..23da1f6 100755
      echo "WARNING: tmpfs mount on /tmp failed — falling back to rootfs"
  fi
 diff --git a/api/src/job.ts b/api/src/job.ts
-index 88d3e5b..fc01e98 100644
+index 88d3e5b..16994b7 100644
 --- a/api/src/job.ts
 +++ b/api/src/job.ts
 @@ -552,9 +552,20 @@ const SUPPORTED_EXTENSIONS = new Set([
@@ -146,7 +146,43 @@ index 88d3e5b..fc01e98 100644
    const basename = path.basename(name);
    const ext = path.extname(basename).toLowerCase();
    const dottedBasename = `.${basename}`;
-@@ -2675,7 +2686,8 @@ export class Job {
+@@ -1699,6 +1710,7 @@ export class Job {
+     }
+ 
+     await this.handleSessionFiles();
++    this.blueteamFileCountWarning(run);
+ 
+     return {
+       compile,
+@@ -1714,6 +1726,27 @@ export class Job {
+     };
+   }
+ 
++  // BLUETEAM (blueteam7): the chat sends every kept file back in with the next call, and above
++  // SANDBOX_MAX_INPUT_FILES the API rejects every later call of that chat (it cannot even run `rm`).
++  // Tell the model while it can still act: once one more full call could cross the limit.
++  private blueteamFileCountWarning(run: NsJailResult | undefined): void {
++    if (!run || this.isSynthetic) return;
++    const names = new Set<string>();
++    for (const f of this.files) if (f.id && f.storage_session_id) names.add(f.name);
++    for (const f of this.sessionFiles) names.add(f.name);
++    for (const name of this.deletedFiles) names.delete(name);
++    const limit = config.max_input_files;
++    const warnAt = Math.max(Math.floor(limit / 2), limit - config.max_output_files);
++    if (names.size < warnAt) return;
++    const msg =
++      `\n[sandbox] WARNING: this chat now keeps ${names.size} files in /mnt/data. Above ${limit} every later ` +
++      'call in this chat is rejected and the chat cannot be recovered. Do not add more files: delete what ' +
++      'is no longer needed now, keep bulk output in /tmp or in one .tar.gz, and tell the user.\n';
++    run.stderr += msg;
++    run.output += msg;
++    this.log.warn({ files: names.size, limit }, 'BLUETEAM: session file count near max_input_files');
++  }
++
+   private async handleSessionFiles(): Promise<void> {
+     this.generatedFiles = [];
+     this.sessionFiles = [];
+@@ -2675,7 +2708,8 @@ export class Job {
          this.log.warn({ file: file.name, err: error }, 'Upload file stream error');
        });
        const controller = new AbortController();
@@ -179,10 +215,10 @@ index 44e252a..4ed1abe 100644
      internals.submissionDir = tmpDir;
  
 diff --git a/docker/package-init.sh b/docker/package-init.sh
-index 7551504..0bc4d1a 100644
+index 7551504..8a31949 100644
 --- a/docker/package-init.sh
 +++ b/docker/package-init.sh
-@@ -303,6 +303,59 @@ if [ -f "$PIP_PATH" ]; then
+@@ -303,6 +303,87 @@ if [ -f "$PIP_PATH" ]; then
          PYTHON_PACKAGES_INSTALLED=true
      fi
  
@@ -236,6 +272,34 @@ index 7551504..0bc4d1a 100644
 +                PYTHON_PACKAGES_INSTALLED=false
 +            fi
 +            chmod -R a+rX "$PKG_DEST/share/stpyv8" 2>/dev/null || true
++        fi
++        # BLUETEAM (blueteam8): speakeasy runs each emulation in a multiprocessing child, whose SemLock needs /dev/shm;
++        # the jail has none ("FileNotFoundError" from _multiprocessing.SemLock). Make --no-mp the default. Done in the
++        # console script because $PKG_DEST/bin comes before /usr/local/bin on the sandbox PATH.
++        if [ -f "$PKG_DEST/bin/speakeasy" ]; then
++            sed -i "2a import sys; sys.argv[1:1] = [] if '--no-mp' in sys.argv else ['--no-mp']  # BLUETEAM no /dev/shm" "$PKG_DEST/bin/speakeasy"
++            if ! grep -q '^from speakeasy.cli import main' "$PKG_DEST/bin/speakeasy" || ! grep -q 'BLUETEAM no /dev/shm' "$PKG_DEST/bin/speakeasy"; then
++                echo "ERROR: blueteam speakeasy --no-mp patch did not apply"
++                INSTALL_FAILED=true
++                PYTHON_PACKAGES_INSTALLED=false
++            fi
++        fi
++        # BLUETEAM (blueteam8): no network in the jail. tldextract tries publicsuffix.org first and prints ~220 lines of
++        # tracebacks before falling back to its snapshot: point it at the suffix list baked into the image (ref data).
++        bt_sp=$(ls -d "$PKG_DEST"/lib/python3*/site-packages | head -1)
++        if [ -e "$bt_sp/sitecustomize.py" ]; then
++            echo "ERROR: $bt_sp/sitecustomize.py exists, merge the blueteam lines into it"
++            INSTALL_FAILED=true
++            PYTHON_PACKAGES_INSTALLED=false
++        else
++            cat > "$bt_sp/sitecustomize.py" <<'BTEOF'
++# BLUETEAM (blueteam8): offline sandbox; make tldextract use the public suffix list baked into the image.
++import os
++_psl = '/usr/share/blueteam/ref/public_suffix_list.dat'
++if os.path.isfile(_psl):
++    os.environ.setdefault('TLDEXTRACT_PUBLIC_SUFFIX_LIST_URLS', 'file://' + _psl)
++BTEOF
++            chmod 0644 "$bt_sp/sitecustomize.py"
 +        fi
 +    fi
 +

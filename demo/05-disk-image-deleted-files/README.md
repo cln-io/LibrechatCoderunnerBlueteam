@@ -58,5 +58,5 @@ Not validated: running the demo in the real LibreChat sandbox. Also, `fls` lists
 
 ## How it was made / safety
 - `src/build.sh` runs `src/build_image.sh` in a privileged `debian:trixie-slim` container: `mkntfs` on a 24 MiB file, mounted with `ntfs-3g` (FUSE). Every file operation runs under libfaketime, so the `$SI` and `$FN` times are both "real" for the story. Content comes from `src/make_content.py` (stdlib only).
-- An E01 (ewfacquire) was tried first. Sleuthkit 4.12.1 in trixie segfaulted on it (`img_stat`) or listed nothing (`fls`), so the image ships as gzip'd raw.
+- An E01 (ewfacquire) was tried first. Sleuthkit 4.12.1 in trixie segfaulted on it (`img_stat`) or listed nothing (`fls`), so the image ships as gzip'd raw. (The cause was Debian's libewf exporting its own old libbfio; since blueteam8 the sandbox reads E01, and since blueteam9 libewf is linked first in the Sleuth Kit binaries. The demo stays raw.)
 - All data is synthetic: fake people (Example/Sample/Dummy surnames), example.* and .test domains, no real organisation, no executable code (the ".dll" is a 1-page text PDF).
