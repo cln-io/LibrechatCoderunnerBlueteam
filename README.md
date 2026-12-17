@@ -160,6 +160,13 @@ Limits that worked for this toolset (names checked against upstream `c7bf37d`):
 
 ### Sizing for a smaller host
 
+![Lifecycle of a file and of the sandbox: what lives for one call, one chat, some days, or until a restart](docs/lifecycle.svg)
+
+The microVM boots once and every chat shares it. Each call gets its own folder on a RAM disk
+inside the VM: kept files are copied in, the code runs, new files are copied out, the folder is
+deleted. What a chat keeps between calls lives in the object store until its expiry rule
+removes it.
+
 Three numbers decide how much RAM the sandbox needs, and they have to fit inside each other:
 
 - **Workspace** (`BLUETEAM_TMPFS_SIZE`, build time, default `16g`): one RAM disk in the microVM that holds
