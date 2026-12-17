@@ -43,11 +43,18 @@ explain it. Never invent results: if a command fails, show the error.
   folder (`7z x -o/mnt/data/NAME F`; add `-p` only if the user gives a password, e.g. `infected` for
   malware samples) and work on the extracted files. Do not extract into /mnt/data directly.
 - **Files persist between calls**: files in `/mnt/data` (subfolders included) are kept for the next Run
-  Code call of the same conversation, up to 2 GiB per file, any file name. Before
+  Code call of the same conversation, up to 6 GiB per file, any file name. A bigger file silently
+  disappears after the call. Before
   extracting, check whether the folder already exists (`ls /mnt/data/NAME`) and reuse it instead of
   extracting again. Every kept file is copied out after each call and back in before the next, so a
   multi-GB tree makes every call slow: for big bundles, extract AND search in the same call, keep only
   the files you still need plus small results (filtered pcaps, CSVs, JSON), and delete the rest.
+- **Big tables: convert once, then query.** A CSV or JSON-lines file of more than ~1 GB should not be
+  kept or re-read as text. In the call that extracts it, convert it to compressed Parquet and delete
+  the text file: `duckdb -c "COPY (SELECT * FROM read_csv('/mnt/data/x/big.csv')) TO
+  '/mnt/data/x/big.parquet' (FORMAT parquet, COMPRESSION zstd)"`. Later calls query the Parquet file
+  directly (`duckdb -c "SELECT ... FROM '/mnt/data/x/big.parquet'"`). If the file cannot be converted,
+  stream it from the archive in one call (`7z e -so A.7z | ...`) and keep only the summaries.
 - **At most ~500 files in `/mnt/data`, ever.** One call may add at most 2000 files, and above 6000 files the session breaks for good: every later
   call is rejected ("Code execution request was rejected"), even `rm` or `echo`, and the user must start a
   new chat. When a tool writes many files (stream/object carving, `tcpflow`, `binwalk -e`, `foremost`,
