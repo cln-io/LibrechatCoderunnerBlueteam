@@ -187,16 +187,19 @@ EWF=/usr/lib/x86_64-linux-gnu/libewf.so.2
 [ "$(nm -D --defined-only "$EWF" | grep -c ' libbfio_')" -gt 0 ] || echo "NOTE: libewf no longer exports libbfio; TSK patch may be unnecessary"
 apt-get install -y --no-install-recommends patchelf
 n=0
+# No `objdump | grep -q` / `| awk ... exit` here: with pipefail an early reader exit kills objdump with SIGPIPE and the
+# pipeline "fails" at random (blueteam12 build: tsk_recover was skipped that way). Read the whole output first.
+first_needed() { local o; o=$(objdump -p "$1" 2>/dev/null) || return 1; awk '/NEEDED/{if(!d){print $2; d=1}}' <<<"$o"; }
 for f in /usr/bin/* /usr/sbin/*; do
   [ -f "$f" ] && [ ! -L "$f" ] || continue
-  objdump -p "$f" 2>/dev/null | grep -q 'NEEDED.*libtsk' || continue
-  objdump -p "$f" | grep -q 'NEEDED.*libewf' && [ "$(objdump -p "$f" | awk '/NEEDED/{print $2; exit}')" = libewf.so.2 ] \
-    || patchelf --add-needed libewf.so.2 "$f"
-  [ "$(objdump -p "$f" | awk '/NEEDED/{print $2; exit}')" = libewf.so.2 ] || { echo "ERROR: libewf is not the first NEEDED of $f" >&2; exit 1; }
+  o=$(objdump -p "$f" 2>/dev/null) || continue
+  case "$o" in *NEEDED*libtsk*) ;; *) continue;; esac
+  [ "$(first_needed "$f")" = libewf.so.2 ] || patchelf --add-needed libewf.so.2 "$f"
+  [ "$(first_needed "$f")" = libewf.so.2 ] || { echo "ERROR: libewf is not the first NEEDED of $f" >&2; exit 1; }
   n=$((n+1))
 done
 for f in mmls fls icat img_stat tsk_recover; do
-  [ "$(objdump -p /usr/bin/$f | awk '/NEEDED/{print $2; exit}')" = libewf.so.2 ] || { echo "ERROR: /usr/bin/$f not patched" >&2; exit 1; }
+  [ "$(first_needed /usr/bin/$f)" = libewf.so.2 ] || { echo "ERROR: /usr/bin/$f not patched" >&2; exit 1; }
 done
 [ "$n" -ge 20 ] || { echo "ERROR: only $n TSK binaries patched" >&2; exit 1; }
 apt-get purge -y patchelf

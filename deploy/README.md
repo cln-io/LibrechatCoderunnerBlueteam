@@ -27,7 +27,7 @@ not verified, this page says so.
 - An OpenAI-compatible chat completions endpoint with a model that handles tool calls well, and its API key.
 - OpenSSL 3 for the key commands below.
 
-Our build host had 16 vCPUs and 64 GiB of RAM. The example gives the microVM 24 GiB (`LAUNCHER_RAM_MIB`); lower it
+Our build host had 16 vCPUs and 64 GiB of RAM. The example gives the microVM 48 GiB (`LAUNCHER_RAM_MIB`); lower it
 on a smaller host, and lower `SANDBOX_RUN_MEMORY_LIMIT` with it.
 
 ## Build the image
@@ -127,7 +127,7 @@ curl -s http://127.0.0.1:3112/v1/health; echo
 ```
 
 `sandbox-runner` and `egress_gateway` should report healthy. In our run the runner log showed
-`Booting microVM: vcpus=4 ram=24576MiB`, `VMM seccomp filter applied` and `Mounted tmpfs (6g) on /tmp`. The health
+`Booting microVM: vcpus=4 ram=49152MiB`, `VMM seccomp filter applied` and `Mounted tmpfs (16g) on /tmp`. The health
 endpoint answered OK.
 
 The egress gateway patches its own source at startup; if a `sed` no longer applies, its `grep` check fails and

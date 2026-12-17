@@ -4,17 +4,19 @@
 # LibreChat-AI/code-interpreter at the pinned commit, applies blueteam/blueteam.patch, builds,
 # smoke-tests the exact rootfs, builds the final image, writes out/<image>.tar.gz + .sha256.
 #
-#   ./build.sh [TAG_SUFFIX]                    default suffix: blueteam11
+#   ./build.sh [TAG_SUFFIX]                    default suffix: blueteam12
 #   BLUETEAM_VOL_SYMBOLS=1 ./build.sh          + volatility3 symbol packs (~1 GB more)
 #   BLUETEAM_CLAMAV_DB=0   ./build.sh          no ClamAV signatures
 #   BLUETEAM_SURICATA_RULES=0 ./build.sh       no ET Open rules
+#   BLUETEAM_TMPFS_SIZE=4g ./build.sh          workspace size (RAM tmpfs holding every session's /mnt/data), default 16g;
+#                                              see "Sizing for a smaller host" in README.md
 #   UPSTREAM_DIR=/path/to/code-interpreter ./build.sh   use an existing checkout instead of cloning
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 kit="$here/blueteam"
 SHA=c7bf37d6977dffcccc687e29c0b1514036c24e63          # upstream v1.11.0
 UPSTREAM_URL=https://github.com/LibreChat-AI/code-interpreter.git
-SUFFIX=${1:-blueteam11}
+SUFFIX=${1:-blueteam12}
 IMG=librechat-ai/code-interpreter-sandbox-runner:sha-${SHA:0:7}-$SUFFIX
 OUT=${OUT:-$here/out}
 
@@ -43,6 +45,11 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"; "${D[@]}" image rm "$IMG-rootfs" >/dev/null 2>&1 || true' EXIT
 git -C "$src" archive "$SHA" | tar -x -C "$work"
 (cd "$work" && git apply "$kit/blueteam.patch")
+# Workspace size: the patch says 16g; BLUETEAM_TMPFS_SIZE overrides it at build time.
+TMPFS_SIZE=${BLUETEAM_TMPFS_SIZE:-16g}
+case "$TMPFS_SIZE" in *[!0-9mg]*|''|[mg]*) echo "BLUETEAM_TMPFS_SIZE must look like 4g or 2048m" >&2; exit 1;; esac
+sed -i "s/size=16g tmpfs \/tmp/size=$TMPFS_SIZE tmpfs \/tmp/; s/Mounted tmpfs (16g)/Mounted tmpfs ($TMPFS_SIZE)/" "$work/api/src/entrypoint.sh"
+grep -q "size=$TMPFS_SIZE tmpfs /tmp" "$work/api/src/entrypoint.sh" || { echo "tmpfs size patch failed" >&2; exit 1; }
 mkdir -p "$work/blueteam"
 cp "$kit"/{apt-packages.txt,install-tools.sh,requirements.lock,TOOLS.md,smoke.sh,jailshim.c,scapy-patch.py} "$work/blueteam/"
 

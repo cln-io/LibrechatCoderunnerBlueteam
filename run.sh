@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Entry point ON THE BUILDER. Everything it needs is in this folder (/srv/librechat_sandbox).
 #
-#   ./run.sh [TAG_SUFFIX]      build + test + upload to Send, in tmux session 'sandbox' (default suffix blueteam11)
+#   ./run.sh [TAG_SUFFIX]      build + test + upload to Send, in tmux session 'sandbox' (default suffix blueteam12)
 #   ./run.sh --fg [SUFFIX]     same, in the foreground
 #   ./run.sh --status          running / exit code, last log lines, Send details (URL hidden)
 #   ./run.sh --log             follow the log (Ctrl-C stops following only)
@@ -10,7 +10,7 @@
 #   NO_SEND=1                       build only
 #   SEND_HOST=https://send.example.org/   Send server (required unless NO_SEND=1)
 #   SEND_DOWNLOADS=3 SEND_EXPIRY=7d   see send.sh
-#   BLUETEAM_CLAMAV_DB=1 BLUETEAM_SURICATA_RULES=1 BLUETEAM_VOL_SYMBOLS=0 BUILDER=...   see build.sh
+#   BLUETEAM_CLAMAV_DB=1 BLUETEAM_SURICATA_RULES=1 BLUETEAM_VOL_SYMBOLS=0 BLUETEAM_TMPFS_SIZE=16g BUILDER=...   see build.sh
 #   DOCKER="sudo docker"            auto-detected (plain docker if allowed, else sudo)
 # Output: out/<image>.tar.gz(.sha256), out/SEND.txt (Send URL = secret), build.log, build.rc.
 # Then: import-image.sh on a host that can push to your registry.
@@ -37,7 +37,7 @@ if [ "${1:-}" != --fg ]; then
   exit 0
 fi
 shift
-suffix=${1:-blueteam11}
+suffix=${1:-blueteam12}
 
 if [ -f run.env ]; then set -a; . ./run.env; set +a; fi
 if [ "${NO_SEND:-0}" != 1 ] && [ -z "${SEND_HOST:-}" ]; then

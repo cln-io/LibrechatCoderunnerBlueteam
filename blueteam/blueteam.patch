@@ -113,11 +113,11 @@ index a3e9af3..3426bfa 100755
  # tmpfs avoids this and is faster for the small files NsJail jobs use.
 -if mount -t tmpfs -o size=1g tmpfs /tmp 2>/dev/null; then
 -    echo "Mounted tmpfs (1g) on /tmp"
-+# BLUETEAM: 6g instead of 1g. /tmp/sandbox holds every session's /mnt/data, and
++# BLUETEAM: 16g instead of 1g. /tmp/sandbox holds every session's /mnt/data, and
 +# forensic archives (EVTX/log dumps) expand to several GB. tmpfs only uses RAM
 +# as it fills; size it below LAUNCHER_RAM_MIB.
-+if mount -t tmpfs -o size=6g tmpfs /tmp 2>/dev/null; then
-+    echo "Mounted tmpfs (6g) on /tmp"
++if mount -t tmpfs -o size=16g tmpfs /tmp 2>/dev/null; then
++    echo "Mounted tmpfs (16g) on /tmp"
  else
      echo "WARNING: tmpfs mount on /tmp failed — falling back to rootfs"
  fi

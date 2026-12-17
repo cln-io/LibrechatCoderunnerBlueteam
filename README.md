@@ -30,7 +30,7 @@ All changes to upstream files are in [`blueteam/blueteam.patch`](blueteam/bluete
 - **Upload timeout**: output upload timeout is 30 s plus 1 s per 5 MB instead of a flat 30 s, so big outputs are
   not dropped.
 - **Jail resources**: `/tmp` in the jail 1 GB instead of 20 MB, `cgroup_pids_max` 512 instead of 64, the runner's
-  `/tmp` tmpfs (which holds every session's `/mnt/data`) 6 GB instead of 1 GB, and `/etc/passwd` / `/etc/group`
+  `/tmp` tmpfs (which holds every session's `/mnt/data`) 16 GB instead of 1 GB, and `/etc/passwd` / `/etc/group`
   entries for the sandbox uid (capa, FLOSS, john and tcpflow fail without one).
 - **Jail shim**: [`blueteam/jailshim.c`](blueteam/jailshim.c), an `LD_PRELOAD` library set only by the .NET (EZ
   tools) and Zeek wrappers. The job seccomp policy answers EPERM to `sched_setaffinity` and `socketpair`;
@@ -68,7 +68,7 @@ of `blueteam/install-tools.sh`. A first build takes roughly 45 to 60 minutes on 
 hosts; rebuilds reuse cached layers. The result is a ~3 GB `docker save` tarball.
 
 ```bash
-./build.sh [TAG_SUFFIX]        # default suffix blueteam11; never reuse a tag
+./build.sh [TAG_SUFFIX]        # default suffix blueteam12; never reuse a tag
 ```
 
 `build.sh` fetches upstream at the pinned commit, applies the patch, builds the root disk, runs the jail test
@@ -87,7 +87,7 @@ tmux; Ubuntu/Debian/Amazon Linux 2023), syncs this folder, runs `run.sh` there i
 
 ```bash
 REMOTE_DIR=/srv/sandbox-build BUILDER=blueteam-sandbox SEND_HOST=https://send.example.org/ \
-  SSH_OPTS="-i ~/.ssh/builder" ./remote-build.sh user@host blueteam11
+  SSH_OPTS="-i ~/.ssh/builder" ./remote-build.sh user@host blueteam12
 ```
 
 - `NO_SEND=1` skips the upload; `FETCH_TARBALL=1` copies the tarball back instead.
@@ -149,14 +149,46 @@ Limits that worked for this toolset (names checked against upstream `c7bf37d`):
 | `SANDBOX_MAX_OUTPUT_FILES` | sandbox runner | 50 | 2000 | files one call may add |
 | `EXECUTION_MANIFEST_MAX_OUTPUT_FILES` | api, service-worker | 50 | 2000 | files kept between calls |
 | `EXECUTION_MANIFEST_MAX_REQUESTS` | api, service-worker, egress gateway | 1000 | 30000 | file reads/uploads per call |
-| `SANDBOX_RUN_MEMORY_LIMIT` (bytes) | sandbox runner, api, service-worker | -1 (nsjail cfg: 512 MiB) | 8589934592 | api/worker send their own per-job value; ClamAV, 7z, Zeek need GBs |
+| `SANDBOX_RUN_MEMORY_LIMIT` (bytes) | sandbox runner, api, service-worker | -1 (nsjail cfg: 512 MiB) | 12884901888 | api/worker send their own per-job value; ClamAV, 7z, Zeek need GBs |
 | `SANDBOX_RUN_TIMEOUT` / `SANDBOX_RUN_CPU_TIME` (ms) | sandbox runner | 30000 | 1200000 | 20 min per call |
 | `JOB_TIMEOUT` (ms) | api, service-worker, egress gateway | 300000 | 1800000 | must exceed the run timeout, or outputs are lost |
 | `SANDBOX_OUTPUT_MAX_SIZE` (bytes of stdout) | sandbox runner | 1024 | 262144 | going over kills the run |
 | `SANDBOX_MAX_PROCESS_COUNT` | sandbox runner | 64 | 512 | tshark, Suricata, 7z threads |
 | `SANDBOX_MAX_FILE_SIZE` | sandbox runner | 10000000 | 2147483648 | largest file kept between calls |
 | `MAX_FILE_SIZE`, `EXECUTION_MANIFEST_MAX_UPLOAD_BYTES`, `EGRESS_GATEWAY_MAX_FILE_BYTES` | api, service-worker, egress gateway, file server | 25 MB / 10 MB | 2147483648 | uploads above it fail with HTTP 413 |
-| `LAUNCHER_RAM_MIB` | launcher (KVM) | 2048 | 24576 | the 6 GB `/tmp` tmpfs and concurrent runs live in VM RAM |
+| `LAUNCHER_RAM_MIB` | launcher (KVM) | 2048 | 49152 | the 16 GB `/tmp` tmpfs and concurrent runs live in VM RAM |
+
+### Sizing for a smaller host
+
+Three numbers decide how much RAM the sandbox needs, and they have to fit inside each other:
+
+- **Workspace** (`BLUETEAM_TMPFS_SIZE`, build time, default `16g`): one RAM disk in the microVM that holds
+  `/mnt/data` of every running session. It only uses RAM as it fills. It is the one value baked into the
+  image: `BLUETEAM_TMPFS_SIZE=4g ./build.sh`.
+- **Per-run memory** (`SANDBOX_RUN_MEMORY_LIMIT`, on runner, api and service-worker): what one Run Code call
+  may use. Files the call writes to `/mnt/data` count against it, so it also caps how much one call can
+  extract.
+- **VM memory** (`LAUNCHER_RAM_MIB`): everything above lives in it. Rule of thumb: workspace + two concurrent
+  runs + 2 GiB for the guest, and leave the host what its other services need.
+
+| Host RAM | `BLUETEAM_TMPFS_SIZE` | `SANDBOX_RUN_MEMORY_LIMIT` | `LAUNCHER_RAM_MIB` | Good for |
+|---|---|---|---|---|
+| 16 GiB | `2g` | 2147483648 (2 GiB) | 8192 | single user: pcaps and EVTX sets up to a few hundred MB, documents, binaries |
+| 32 GiB | `6g` | 8589934592 (8 GiB) | 24576 | a small team: multi-GB log bundles, ClamAV, Zeek, small memory images |
+| 64 GiB or more | `16g` (default) | 12884901888 (12 GiB) | 49152 | several analysts at once, multi-GB CSV/EVTX extractions |
+
+The middle row is the configuration this kit ran with for most of its testing; the first row is derived
+from the rule of thumb and has not been run. Things to keep in step when you go smaller:
+
+- Keep the per-file limits (`SANDBOX_MAX_FILE_SIZE`, `MAX_FILE_SIZE` and friends) at or below the workspace.
+- ClamAV loads about 1.5 GiB of signatures: below a 2 GiB per-run limit, build with `BLUETEAM_CLAMAV_DB=0`.
+- Lower `SANDBOX_MAX_CONCURRENT_JOBS` and the worker concurrency so that concurrent runs times the per-run
+  limit still fits in the VM.
+- Tell the model: the skill states the workspace size and the per-call memory as numbers
+  ([`blueteam/skill/SKILL.md`](blueteam/skill/SKILL.md), "Files" and "Memory per call"). Change them to your
+  values, or the model plans extractions that get killed.
+- Signs it is too small: a run ends with `Killed` / exit 137 (per-run limit), or `No space left on device`
+  in `/mnt/data` (workspace, shared by all sessions).
 
 Also needed:
 
@@ -183,7 +215,7 @@ mkdir -p /tmp/skill/blueteam-sandbox && cp blueteam/skill/SKILL.md /tmp/skill/bl
 (cd /tmp/skill && zip -r blueteam-sandbox.zip blueteam-sandbox)
 ```
 
-The skill states the limits from the table above (8 GiB per call, 2000/6000 files, 20 min, ~250,000 characters
+The skill states the limits from the table above (12 GiB per call, 2000/6000 files, 20 min, ~250,000 characters
 of output); edit it if yours differ. Uploading a new zip creates a new skill: re-attach it in every agent that
 used the old one.
 

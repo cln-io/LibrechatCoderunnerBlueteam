@@ -46,7 +46,7 @@ services:
       UPLOAD_MAX_REQUESTS: "1000"                                     # uploads per user per 5 min (default 30): EVTX folders
       DOWNLOAD_MAX_REQUESTS: "1000"                                   # downloads per user per min (default 60)
       MAX_FILE_SIZE: "2147483648"                                     # 2 GiB uploads (default 25 MB -> HTTP 413)
-      SANDBOX_RUN_MEMORY_LIMIT: "8589934592"                          # per-run memory cap sent with each job; overrides the sandbox's own
+      SANDBOX_RUN_MEMORY_LIMIT: "12884901888"                          # per-run memory cap sent with each job; overrides the sandbox's own
       EXECUTION_MANIFEST_MAX_UPLOAD_BYTES: "2147483648"
       EXECUTION_MANIFEST_MAX_OUTPUT_FILES: "2000"                     # files kept between calls (default 50)
       EXECUTION_MANIFEST_MAX_REQUESTS: "30000"                        # reads + metadata + uploads per call (default 1000)
@@ -72,9 +72,9 @@ services:
       SANDBOX_ENDPOINT: http://sandbox-runner:2000/api/v2
       EGRESS_GATEWAY_URL: http://egress_gateway:3190
       PYTHON_CONCURRENCY: "2"
-      OTHER_CONCURRENCY: "4"                                          # 2 + 4 <= 8 sandbox job slots; 8 GiB runs in a 24 GiB VM
+      OTHER_CONCURRENCY: "4"                                          # 2 + 4 <= 8 sandbox job slots; 12 GiB runs in a 48 GiB VM
       WORKER_HEALTH_PORT: "3113"
-      SANDBOX_RUN_MEMORY_LIMIT: "8589934592"
+      SANDBOX_RUN_MEMORY_LIMIT: "12884901888"
       MAX_FILE_SIZE: "2147483648"
       EXECUTION_MANIFEST_MAX_UPLOAD_BYTES: "2147483648"
       EXECUTION_MANIFEST_MAX_OUTPUT_FILES: "2000"
@@ -153,7 +153,7 @@ services:
         --health-cmd /usr/local/bin/sandbox-runner-healthcheck.sh
         --health-interval 5s --health-timeout 3s --health-retries 60 --health-start-period 20s
         $$(env | grep -E '^(KVM_|LAUNCHER_|SANDBOX_|CODEAPI_|EGRESS_)' | cut -d= -f1 | sed 's/^/-e /')
-        registry.example.internal/librechat-ai/code-interpreter-sandbox-runner:sha-c7bf37d-blueteam11 & c=$$!;
+        registry.example.internal/librechat-ai/code-interpreter-sandbox-runner:sha-c7bf37d-blueteam12 & c=$$!;
         wait $$c; s=$$?;
         if [ -n "$$t" ]; then wait $$c; s=$$?; fi;
         exit $$s
@@ -182,13 +182,13 @@ services:
       SANDBOX_JOB_UID_BASE: "200000"
       SANDBOX_JOB_GID_BASE: "200000"
       SANDBOX_WORKSPACE_REAPER_MAX_AGE_SECONDS: "3600"
-      SANDBOX_RUN_MEMORY_LIMIT: "8589934592"                          # 8 GiB per run, keep >= the api value: files in /mnt/data (RAM) count against it
+      SANDBOX_RUN_MEMORY_LIMIT: "12884901888"                          # 12 GiB per run, keep >= the api value: files in /mnt/data (RAM) count against it
       SANDBOX_RUN_TIMEOUT: "1200000"                                  # 20 min per run (also its CPU-time limit); JOB_TIMEOUT must be higher
       SANDBOX_RUN_CPU_TIME: "1200000"
       SANDBOX_MAX_PROCESS_COUNT: "512"                                # RLIMIT_NPROC per run (default 64)
       SANDBOX_COMPILE_TIMEOUT: "30000"
       LAUNCHER_VCPUS: "4"
-      LAUNCHER_RAM_MIB: "24576"                                       # 6 GB /mnt/data tmpfs (RAM) + up to 8 GiB per run + room for the tools
+      LAUNCHER_RAM_MIB: "49152"                                       # 16 GB /mnt/data tmpfs (RAM) + up to 12 GiB per run + room for the tools
       LAUNCHER_LOG_LEVEL: "3"
       # Sandboxed code has no network; its only way out is the egress gateway (files + tool calls).
       SANDBOX_ALLOWED_LOCAL_NETWORK_PORT: "3190"
