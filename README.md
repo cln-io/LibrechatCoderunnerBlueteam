@@ -9,7 +9,11 @@ tools, dissect, Volatility 3, Sleuth Kit, Trivy, Binary Refinery, speakeasy, Duc
 
 ![Upload a capture, ask a question, get the beaconing address with the command that found it](docs/intro-pcap-beacon.png)
 
-*Illustration, based on demo case 01. Real runs are under [Demos](#demos).*
+![What was deleted from the USB stick](docs/intro-usb-deleted.png)
+
+![How the attacker got into the web server and what left](docs/intro-weblogs-webshell.png)
+
+*Illustrations, based on the demo cases. Real runs are under [Demos](#demos).*
 
 The model in LibreChat runs these tools through the normal Code Interpreter ("Run Code") on files the user
 uploads. The other code-interpreter services and LibreChat itself stay upstream; only the sandbox runner image
@@ -313,12 +317,6 @@ Everything runs offline inside the sandbox. Usage lines for each tool are in [`b
 - linux/amd64 only.
 
 ## Demos
-
-In short (illustrations, based on the cases below):
-
-![Deleted files recovered from a disk image](docs/intro-usb-deleted.png)
-
-![A webshell's commands decoded from the access log](docs/intro-weblogs-webshell.png)
 
 `demo/` has five small, synthetic cases to try the sandbox with: a network intrusion PCAP, an obfuscated
 (inert) script to deobfuscate, a USB disk image with deleted files, web server logs from a compromise, and a
