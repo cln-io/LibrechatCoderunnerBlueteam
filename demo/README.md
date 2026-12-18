@@ -16,3 +16,6 @@ came out right from the prompt below; 07 needs the full prompt that names the re
 | 07 | Offline threat intel: what is really urgent | all 3 files in `07-threat-intel-enrichment/files/` | Here is a vulnerability scan export and an EDR alert. Using your offline threat intel, tell me what is actually urgent and why, which ATT&CK techniques are in play, and rank the top 5 fixes. State the date of your reference data. |
 
 Rebuild any demo with its `src/build.sh` (Docker).
+
+The five cases, with screenshots of each run and what the model got right and wrong, are written up in the
+[blog post](https://cln.io/blog/building-a-blue-team-code-sandbox-for-librechat-on-self-hosted-models/).

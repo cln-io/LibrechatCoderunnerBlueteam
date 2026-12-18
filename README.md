@@ -12,7 +12,7 @@ uploads. The other code-interpreter services and LibreChat itself stay upstream;
 changes.
 
 Write-up of how and why it was built, with diagrams and the full tool list:
-[LibreChat with self-hosted models and an offline blue-team code sandbox](https://cln.io/blog/?p=2461).
+[Building a blue-team code sandbox for LibreChat on self-hosted models](https://cln.io/blog/building-a-blue-team-code-sandbox-for-librechat-on-self-hosted-models/).
 
 ## What changes compared to upstream
 
@@ -159,6 +159,8 @@ Limits that worked for this toolset (names checked against upstream `c7bf37d`):
 | `LAUNCHER_RAM_MIB` | launcher (KVM) | 2048 | 49152 | the 16 GB `/tmp` tmpfs and concurrent runs live in VM RAM |
 
 ### Sizing for a smaller host
+
+The blog post explains this flow step by step: [What lives how long](https://cln.io/blog/building-a-blue-team-code-sandbox-for-librechat-on-self-hosted-models/).
 
 ![Lifecycle of a file and of the sandbox: what lives for one call, one chat, some days, or until a restart](docs/lifecycle.svg)
 

@@ -104,3 +104,5 @@ Use absolute paths. Scratch space: /tmp (wiped after every call). Run `blueteam-
   /usr/share/john/password.lst; raw MD5 is read as LM, never cracks; Office: msoffcrypto-tool, zip: pyzipper, in a loop)
 - Reports: pandoc IN.md -o OUT.docx (also html); Python python-docx, openpyxl, matplotlib, networkx
 - Stego: steghide, stegseek FILE WORDLIST (no rockyou: the user's list or /usr/share/john/password.lst), outguess
+
+The same list grouped by use, with a link to every project, is in the [blog post](https://cln.io/blog/building-a-blue-team-code-sandbox-for-librechat-on-self-hosted-models/).

@@ -293,3 +293,5 @@ inside the image, then adapt the file names in the startup command.
 - TLS, real user accounts or SSO, backups. The examples bind only to 127.0.0.1 and are meant for a single
   trusted user.
 - LibreChat versions other than v0.8.9.
+
+Why each of these overrides exists is explained in the [blog post](https://cln.io/blog/building-a-blue-team-code-sandbox-for-librechat-on-self-hosted-models/) under "Running it: the overrides".
